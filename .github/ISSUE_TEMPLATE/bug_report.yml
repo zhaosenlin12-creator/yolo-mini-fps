@@ -1,0 +1,58 @@
+name: 问题反馈
+description: 游戏出问题了、页面打不开、加载卡住 —— 报这一条
+title: '[BUG] '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        谢谢反馈！下面几项信息能帮我们更快定位问题，麻烦尽量填全。
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 出了什么问题
+      description: 描述你看到的现象（卡在哪个界面、报什么错、什么操作触发的）
+      placeholder: 加载到 95% 后一直不动，刷新后还是这样
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 https://codebn.cn/zero/
+        2. 点「部署」
+        3. 等待加载
+    validations:
+      required: true
+
+  - type: input
+    id: where
+    attributes:
+      label: 在哪里遇到的
+      placeholder: codebn.cn/zero/（线上）、本机 start-game.cmd、桌面安装包
+
+  - type: dropdown
+    id: gpu
+    attributes:
+      label: 显卡
+      options:
+        - 独立显卡（NVIDIA / AMD）
+        - 集成显卡
+        - 不确定
+
+  - type: input
+    id: browser
+    attributes:
+      label: 浏览器和版本
+      placeholder: Chrome 131
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 控制台报错或截图
+      description: F12 → Console 里的红色报错，或复现时的截图
+      render: markdown
+

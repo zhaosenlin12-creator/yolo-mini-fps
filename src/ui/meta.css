@@ -1,0 +1,632 @@
+/* 行动地图 / 军械库 / 联机大厅的界面层。盖在游戏画面和 HUD 菜单上面，游戏暂停时用。
+
+   样式跟战区地图页（public/ops/portal.css）共用一套令牌和组件：行动卡是 .px-card，
+   按钮是 .px-btn，标题行是 .px-head。这样门户页和游戏里的浮层是同一个产品，
+   不是两张皮。portal.css 由 index.html 一并加载；这里的每个颜色都带字面量兜底，
+   万一没加载到也不至于变成一片白。 */
+
+.meta {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  flex-direction: column;
+  color: var(--px-fg, #eef1ec);
+  font-family: var(--px-sans, "Bahnschrift", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif);
+  background:
+    radial-gradient(120% 90% at 16% 0%, rgb(46 34 14 / 0.55), transparent 58%),
+    radial-gradient(90% 80% at 100% 100%, rgb(16 30 42 / 0.5), transparent 62%),
+    var(--px-scrim, rgb(5 7 9 / 0.9));
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.meta[data-on] { display: flex; opacity: 1; }
+
+/* 顶部：行动代号、金币、关闭 */
+.meta-top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 26px;
+  border-bottom: 1px solid var(--px-line, rgb(238 241 236 / 0.2));
+  background: linear-gradient(180deg, rgb(8 11 14 / 0.92), rgb(8 11 14 / 0.2));
+}
+
+.meta-brand { display: flex; align-items: baseline; gap: 12px; }
+
+.meta-brand b {
+  font-size: 19px;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+  color: var(--px-fg, #eef1ec);
+}
+
+.meta-brand span {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: var(--px-dim, #8b98a5);
+}
+
+/* 回战区地图换个玩法：贴着标题的小链接，别比标签和金币更抢眼 */
+.meta-other {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--px-dim, #8b98a5);
+  text-decoration: none;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--px-line, rgb(238 241 236 / 0.2));
+  transition: color 0.16s, border-color 0.16s;
+}
+
+.meta-other:hover { color: var(--px-brand, #f2a53a); border-bottom-color: var(--px-brand, #f2a53a); }
+.meta-other:focus-visible { outline: 1px solid var(--px-brand, #f2a53a); outline-offset: 3px; }
+
+.meta-tabs { display: flex; gap: 6px; margin-left: 8px; }
+
+.meta-tab {
+  appearance: none;
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  background: transparent;
+  color: var(--px-dim, #8b98a5);
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  padding: 8px 16px;
+  cursor: pointer;
+  transition: color 0.16s, border-color 0.16s, background 0.16s;
+}
+
+.meta-tab:hover { color: var(--px-fg, #eef1ec); border-color: var(--px-line-strong, rgb(238 241 236 / 0.42)); }
+
+.meta-tab[data-cur] {
+  color: #17120a;
+  background: var(--px-brand, #f2a53a);
+  border-color: var(--px-brand, #f2a53a);
+  font-weight: 700;
+}
+
+.meta-coins {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 15px;
+  color: var(--px-brand-text, #f7bd66);
+  border: 1px solid rgb(242 165 58 / 0.35);
+  background: var(--px-brand-soft, rgb(242 165 58 / 0.16));
+  padding: 6px 14px;
+}
+
+.meta-coins i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--px-brand, #f2a53a);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.35);
+}
+
+.meta-close {
+  appearance: none;
+  border: 1px solid var(--px-line, rgb(238 241 236 / 0.2));
+  background: transparent;
+  color: var(--px-muted, #c5cbc6);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: color 0.16s, border-color 0.16s;
+}
+
+.meta-close:hover { color: var(--px-fg, #eef1ec); border-color: var(--px-hi, #e2725b); }
+
+.meta-body { flex: 1; overflow: auto; padding: 22px 26px 30px; }
+.meta-body::-webkit-scrollbar { width: 10px; }
+.meta-body::-webkit-scrollbar-thumb { background: var(--px-line, rgb(238 241 236 / 0.2)); }
+
+/* 顶栏显卡徽标：核显标黄，一眼看出这局没走独显 */
+.meta-gpu {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--px-dim, #8b98a5);
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.meta-gpu[data-weak] {
+  color: var(--px-warn, #ffb637);
+  border-color: rgb(255 182 55 / 0.55);
+  background: rgb(255 182 55 / 0.08);
+}
+
+/* 核显警示条：不是小字提示，放在行动卡上面 */
+.meta-warn {
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border: 1px solid rgb(255 182 55 / 0.45);
+  border-left: 3px solid var(--px-warn, #ffb637);
+  background: rgb(255 182 55 / 0.08);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--px-muted, #c5cbc6);
+}
+.meta-warn b { color: var(--px-warn, #ffb637); font-weight: 600; }
+.meta-warn code {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 12px;
+  padding: 1px 5px;
+  border: 1px solid var(--px-line, rgb(238 241 236 / 0.2));
+  color: var(--px-fg, #eef1ec);
+}
+
+/* 画质快捷切换：和设置页里那一项是同一个值 */
+.meta-quality { display: inline-flex; align-items: center; gap: 4px; }
+.meta-quality > span:first-child {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--px-dim, #8b98a5);
+  margin-right: 4px;
+}
+.meta-quality .meta-qbtn {
+  padding: 6px 11px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+/* 小节标题：和门户页的 .px-head 一个样 */
+.meta-h {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin: 0 0 14px;
+  color: var(--px-dim, #8b98a5);
+  font-weight: 400;
+}
+
+.meta-h b {
+  color: var(--px-fg, #eef1ec);
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  font-weight: 600;
+}
+
+.meta-h span {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.meta-h::after { content: ""; flex: 1; height: 1px; background: var(--px-line-soft, rgb(238 241 236 / 0.12)); }
+
+/* 行动卡片：结构直接用门户页的 .px-card，这里只调网格和卡内留白 */
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.meta-grid .px-card .brief { min-height: 74px; }
+.meta-grid .px-card .foot { flex-wrap: wrap; }
+
+.meta-actions { display: flex; gap: 10px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+
+/* 按钮外观来自 .px-btn（portal.css），这里只定尺寸 */
+.meta-btn { padding: 10px 22px; font-size: 13px; }
+
+.meta-hint {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: var(--px-dim, #8b98a5);
+}
+
+.meta-hint b { color: var(--px-brand-text, #f7bd66); font-weight: 600; }
+
+/* 军械库 */
+.ars-layout { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start; }
+.ars-list { display: flex; flex-direction: column; gap: 8px; }
+
+.ars-item {
+  text-align: left;
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  background: rgb(12 17 22 / 0.72);
+  padding: 12px 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.ars-item:hover { border-color: var(--px-line-strong, rgb(238 241 236 / 0.42)); }
+.ars-item[data-sel] { border-color: var(--px-brand, #f2a53a); background: rgb(30 25 16 / 0.9); }
+.ars-item b { font-size: 15px; letter-spacing: 0.08em; }
+
+.ars-item small {
+  display: block;
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 11px;
+  color: var(--px-dim, #8b98a5);
+  letter-spacing: 0.1em;
+  margin-top: 2px;
+}
+
+.ars-item .ars-price {
+  margin-left: auto;
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 12px;
+  color: var(--px-brand-text, #f7bd66);
+  font-variant-numeric: tabular-nums;
+}
+
+.ars-item[data-locked] .ars-price { color: var(--px-hi, #e2725b); }
+.ars-item[data-owned] .ars-price { color: var(--px-ok, #5fd07a); }
+
+.ars-panel {
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  background: rgb(11 16 22 / 0.85);
+  padding: 18px;
+}
+
+.ars-title { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+.ars-title b { font-size: 22px; letter-spacing: 0.08em; }
+
+.ars-title span {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 12px;
+  color: var(--px-brand, #f2a53a);
+  letter-spacing: 0.16em;
+}
+
+.ars-desc { font-size: 12.5px; color: var(--px-muted, #c5cbc6); line-height: 1.6; margin: 0 0 14px; }
+.ars-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+
+.ars-stat {
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  padding: 9px 11px;
+  background: rgb(238 241 236 / 0.03);
+}
+
+.ars-stat dt {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--px-dim, #8b98a5);
+}
+
+.ars-stat dd { margin: 4px 0 0; font-size: 17px; font-variant-numeric: tabular-nums; }
+
+.ars-upg { display: flex; flex-direction: column; gap: 8px; }
+
+.ars-upg-row {
+  display: grid;
+  grid-template-columns: 76px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  padding: 10px 12px;
+}
+
+.ars-upg-row b { font-size: 13px; letter-spacing: 0.1em; }
+.ars-pips { display: flex; gap: 5px; }
+.ars-pips i { width: 22px; height: 5px; background: rgb(238 241 236 / 0.2); }
+.ars-pips i[data-on] { background: var(--px-brand, #f2a53a); }
+
+.ars-upg-val {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 11.5px;
+  color: var(--px-ok, #5fd07a);
+  font-variant-numeric: tabular-nums;
+}
+
+.ars-upg-row .meta-btn { padding: 7px 16px; font-size: 12px; }
+
+/* 角色：金币买外观。左边一列角色卡（带色块缩略），右边是那套衣服的正面示意图和买/换按钮 */
+.char-layout { display: grid; grid-template-columns: 340px 1fr; gap: 18px; align-items: start; }
+.char-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+
+.char-item {
+  text-align: left;
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  background: rgb(12 17 22 / 0.72);
+  padding: 8px 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.char-item:hover { border-color: var(--px-line-strong, rgb(238 241 236 / 0.42)); }
+.char-item[data-sel] { border-color: var(--px-brand, #f2a53a); background: rgb(30 25 16 / 0.9); }
+.char-item b { font-size: 14px; letter-spacing: 0.08em; }
+
+.char-item small {
+  display: block;
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 11px;
+  color: var(--px-dim, #8b98a5);
+  letter-spacing: 0.08em;
+  margin-top: 2px;
+}
+
+.char-meta { min-width: 0; }
+
+.char-price {
+  margin-left: auto;
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 12px;
+  color: var(--px-brand-text, #f7bd66);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.char-item[data-locked] .char-price { color: var(--px-hi, #e2725b); }
+.char-item[data-owned] .char-price { color: var(--px-ok, #5fd07a); }
+
+/* 缩略：一个头 + 一个身子，颜色来自角色自己的 look */
+.char-thumb { position: relative; width: 34px; height: 40px; flex: none; }
+.char-thumb i { position: absolute; left: 11px; top: 0; width: 13px; height: 13px; background: var(--c3); border-radius: 3px 3px 1px 1px; }
+.char-thumb b { position: absolute; left: 3px; top: 15px; width: 29px; height: 25px; background: var(--c1); border-top: 8px solid var(--c2); }
+
+/* 有真实模型的项：缩略图与预览位换成 WebGL 渲染结果 */
+.char-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: brightness(1.18) drop-shadow(0 0 2px rgba(0,0,0,0.55)); }
+.char-3d { position: absolute; inset: 0; }
+.char-3d canvas { display: block; width: 100%; height: 100%; }
+
+.char-panel {
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  background: rgb(11 16 22 / 0.85);
+  padding: 18px;
+}
+
+/* 正面示意：头、面罩、躯干、背心、腿、靴，绝对定位拼起来；颜色由内联 --c1..--c6 给 */
+.char-stage {
+  position: relative;
+  width: 150px;
+  height: 214px;
+  margin: 4px auto 16px;
+  background:
+    radial-gradient(ellipse at 50% 92%, rgb(238 241 236 / 0.14), transparent 62%),
+    rgb(238 241 236 / 0.03);
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+}
+
+.char-stage i { position: absolute; display: block; }
+.cf-head { left: 61px; top: 20px; width: 28px; height: 28px; background: var(--c5); }
+.cf-visor { left: 58px; top: 30px; width: 34px; height: 7px; background: var(--c6); }
+.cf-torso { left: 51px; top: 52px; width: 48px; height: 78px; background: var(--c1); box-shadow: 0 0 0 1px rgba(0,0,0,0.35) inset; }
+.cf-vest { left: 47px; top: 78px; width: 56px; height: 22px; background: var(--c2); }
+.cf-arm { top: 54px; width: 13px; height: 66px; background: var(--c1); opacity: 0.86; }
+.cf-legs { left: 55px; top: 130px; width: 40px; height: 57px; background: var(--c4); }
+.cf-boot { left: 51px; top: 187px; width: 48px; height: 12px; background: #16181b; }
+.char-swatches { grid-template-columns: repeat(3, 1fr); }
+.char-swatches dd { font-size: 13px; }
+.char-swatches dd i { display: block; width: 100%; height: 12px; }
+
+/* 联机 */
+.net-layout { display: grid; grid-template-columns: 360px 1fr; gap: 18px; align-items: start; }
+
+.net-col {
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  background: rgb(11 16 22 / 0.85);
+  padding: 16px;
+}
+
+.net-col h3 {
+  margin: 0 0 12px;
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: var(--px-dim, #8b98a5);
+  font-weight: 400;
+}
+
+.net-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+
+.net-field label {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--px-dim, #8b98a5);
+}
+
+.net-field input {
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  padding: 9px 11px;
+  color: var(--px-fg, #eef1ec);
+  background: rgb(6 11 16 / 0.9);
+  border: 1px solid var(--px-line, rgb(238 241 236 / 0.2));
+}
+
+.net-field input:focus { outline: none; border-color: var(--px-brand, #f2a53a); }
+.net-modes { display: flex; gap: 6px; }
+
+.net-modes button {
+  flex: 1;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  padding: 8px 0;
+  color: var(--px-muted, #c5cbc6);
+  background: transparent;
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  cursor: pointer;
+}
+
+.net-modes button[data-cur] {
+  color: #17120a;
+  background: var(--px-brand, #f2a53a);
+  border-color: var(--px-brand, #f2a53a);
+  font-weight: 700;
+}
+
+.net-rows { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+
+.net-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
+  background: rgb(238 241 236 / 0.03);
+}
+
+.net-row i { width: 8px; height: 8px; border-radius: 50%; background: #4b5a68; }
+.net-row[data-me] i { background: var(--px-ok, #5fd07a); }
+.net-row[data-ready] i { background: var(--px-brand, #f2a53a); }
+.net-row span { flex: 1; }
+.net-row small { color: var(--px-dim, #8b98a5); font-size: 11px; }
+
+.net-status {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--px-muted, #c5cbc6);
+  border-left: 2px solid var(--px-brand, #f2a53a);
+  padding-left: 10px;
+  min-height: 34px;
+}
+
+.net-status b { color: var(--px-brand-text, #f7bd66); }
+
+.net-code {
+  font-family: var(--px-mono, Consolas, monospace);
+  letter-spacing: 0.3em;
+  color: var(--px-brand-text, #f7bd66);
+  font-size: 22px;
+}
+
+/* 结算 */
+.meta-result {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(5 7 9 / 0.78);
+}
+
+.meta-result-card {
+  width: min(520px, 92vw);
+  border: 1px solid rgb(242 165 58 / 0.5);
+  background: rgb(10 14 18 / 0.96);
+  padding: 26px 26px 22px;
+}
+
+.meta-result-card h2 { margin: 0 0 4px; font-size: 24px; letter-spacing: 0.1em; }
+
+.meta-result-card p {
+  margin: 0 0 18px;
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: var(--px-dim, #8b98a5);
+}
+
+.meta-result-card dl { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 0 0 20px; }
+.meta-result-card dl div { border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12)); padding: 10px 12px; }
+
+.meta-result-card dt {
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--px-dim, #8b98a5);
+}
+
+.meta-result-card dd { margin: 4px 0 0; font-size: 18px; font-variant-numeric: tabular-nums; }
+.meta-result-card dd[data-gold] { color: var(--px-brand-text, #f7bd66); }
+
+.meta-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 60;
+  background: rgb(8 11 14 / 0.95);
+  border: 1px solid var(--px-brand, #f2a53a);
+  color: var(--px-brand-text, #f7bd66);
+  font-family: var(--px-mono, Consolas, monospace);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  padding: 10px 18px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.meta-toast[data-on] { opacity: 1; }
+
+/* 手机和平板：页签挪到第二行（横向能滚），顶栏折行，按钮放大到手指点得准的尺寸 */
+@media (max-width: 900px) {
+  .ars-layout, .net-layout, .char-layout { grid-template-columns: minmax(0, 1fr); }
+
+  .meta-top {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding:
+      calc(10px + env(safe-area-inset-top))
+      calc(14px + env(safe-area-inset-right))
+      10px
+      calc(14px + env(safe-area-inset-left));
+  }
+
+  .meta-brand b { font-size: 16px; white-space: nowrap; }
+  .meta-brand span { display: none; }
+  .meta-other { font-size: 11px; letter-spacing: 0.06em; }
+  .meta-coins { font-size: 14px; padding: 5px 10px; }
+  .meta-close { padding: 10px 14px; min-height: 40px; }
+
+  .meta-tabs {
+    order: 3;
+    width: 100%;
+    margin: 0;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .meta-tabs::-webkit-scrollbar { display: none; }
+  .meta-tab { flex: none; padding: 9px 14px; min-height: 40px; }
+
+  .meta-body {
+    padding:
+      12px
+      calc(14px + env(safe-area-inset-right))
+      calc(20px + env(safe-area-inset-bottom))
+      calc(14px + env(safe-area-inset-left));
+  }
+
+  .meta-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .meta-grid .px-card { padding: 13px 13px 12px; }
+  .meta-grid .px-card .brief { min-height: 0; font-size: 12.5px; }
+  .meta-grid .px-card .thumb { font-size: 56px; }
+  .meta-btn { min-height: 44px; padding: 11px 18px; }
+  .meta-actions { gap: 8px; }
+
+  /* 结算卡在矮屏上可能比视口还高：边框盒算进内边距，格子改成随宽度铺开、少占一行 */
+  .meta-result { padding: 14px; }
+  .meta-result-card { box-sizing: border-box; max-height: 92vh; overflow: auto; padding: 18px 18px 16px; }
+  .meta-result-card dl { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+}
+
+/* 撤离演出时把战斗 HUD 收起来，只留横幅 */
+.hud[data-cine] .hud-top,
+.hud[data-cine] .hud-tr,
+.hud[data-cine] .hud-center,
+.hud[data-cine] .hud-health,
+.hud[data-cine] .hud-br,
+.hud[data-cine] .hud-ticker { opacity: 0; transition: opacity 0.5s ease; }

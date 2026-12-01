@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>战斗角色库 · 20 个带骨骼动画的 GLB</title>
+<link rel="icon" href="data:,">
+<!-- 门户设计层：和战区地图页、游戏内浮层共用同一套令牌和组件 -->
+<link rel="stylesheet" href="portal.css">
+<style>
+  /* 颜色一律取自 portal.css（--px-*），本页不再自己定一套色 */
+  :root{
+    --bg:var(--px-bg); --panel:var(--px-panel-solid); --panel2:rgb(16 22 28 / .92);
+    --line:var(--px-line); --fg:var(--px-fg); --dim:var(--px-dim);
+    --accent:var(--px-brand); --warn:var(--px-brand-text);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+    font:13px/1.6 var(--px-sans);overflow:hidden}
+  #stage{position:fixed;left:216px;top:0;bottom:0;right:308px}
+  canvas{display:block}
+
+  #head{position:fixed;left:236px;top:14px;pointer-events:none;z-index:3}
+  #head h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.14em}
+  #head p{margin:2px 0 0;color:var(--dim);font-size:12px}
+  #head .px-link{pointer-events:auto}
+
+  /* 左：角色列表 */
+  #list{position:fixed;left:12px;top:12px;bottom:12px;width:196px;overflow:auto;
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--px-radius);
+    padding:10px;backdrop-filter:blur(8px)}
+  #list::-webkit-scrollbar{width:8px}
+  #list::-webkit-scrollbar-thumb{background:var(--px-line);border-radius:4px}
+  .grp{margin:12px 0 6px;font-family:var(--px-mono);font-size:11px;font-weight:400;
+    color:var(--dim);letter-spacing:.16em;text-transform:uppercase}
+  .grp:first-child{margin-top:2px}
+  /* 角色行：直接用门户页的 .px-row，和玩法入口的目录行一个样 */
+  .item{padding:7px 9px}
+  .item .name{font-size:13px}
+  .item .sub{font-size:10px}
+
+  /* 右：信息与控制 */
+  #panel{position:fixed;right:12px;top:12px;bottom:12px;width:284px;overflow:auto;
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--px-radius);
+    padding:14px;backdrop-filter:blur(8px)}
+  #panel h2{margin:16px 0 8px;font-family:var(--px-mono);font-size:11px;font-weight:400;
+    color:var(--dim);letter-spacing:.16em;text-transform:uppercase}
+  #panel h2:first-child{margin-top:0}
+  #cname{font-size:16px;font-weight:600;margin:0 0 2px}
+  #cnote{color:var(--dim);font-size:12px;margin:0 0 10px;line-height:1.5}
+  .kv{display:grid;grid-template-columns:70px 1fr;gap:2px 8px;font-size:11.5px;color:var(--dim)}
+  .kv b{color:var(--fg);font-weight:500}
+  .row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  button{padding:6px 11px;font-size:12px}
+  .hint{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);
+    color:var(--dim);font-size:11.5px;line-height:1.6}
+  .hint code{background:var(--panel2);padding:1px 4px;border-radius:2px;color:var(--warn)}
+  #cross{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;
+    pointer-events:none;display:none;z-index:4}
+  #cross:before,#cross:after{content:"";position:absolute;background:rgba(238,241,236,.75)}
+  #cross:before{left:6px;top:0;width:2px;height:14px}
+  #cross:after{left:0;top:6px;width:14px;height:2px}
+  #loading{position:fixed;inset:0;display:grid;place-items:center;color:var(--dim);
+    background:var(--bg);transition:opacity .35s;z-index:9}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="head">
+  <h1>战斗角色库</h1>
+  <p id="sub">20 个 CC0 角色 · 全部带骨骼与 walk/run 动画</p>
+  <p id="back" style="margin-top:8px"><a class="px-link" href="index.html">‹ 返回战区地图</a></p>
+</div>
+<div id="list"></div>
+<div id="panel">
+  <h2>当前</h2>
+  <p id="cname">—</p>
+  <p id="cnote"></p>
+  <div class="kv" id="stats"></div>
+
+  <h2>动作</h2>
+  <div class="row" id="clips"></div>
+  <div class="row">
+    <button class="px-btn" data-speed="0.5">0.5×</button>
+    <button class="px-btn" data-speed="1" data-cur>1×</button>
+    <button class="px-btn" data-speed="2">2×</button>
+  </div>
+
+  <h2>视角</h2>
+  <div class="row">
+    <button class="px-btn" id="btnFP">第一人称</button>
+    <button class="px-btn" id="btnRot" data-cur>自转</button>
+    <button class="px-btn" id="btnWire">线框</button>
+  </div>
+  <div class="row">
+    <button class="px-btn" id="btnPause">暂停</button>
+    <button class="px-btn" id="btnGrid" data-cur>地面</button>
+  </div>
+
+  <div class="hint">
+    左键拖动旋转 / 滚轮缩放 / 右键平移。<br>
+    第一人称：相机挂到 <code>Head</code> 骨骼，用 <code>headfront</code> 定朝向，拖动改为转人。<br>
+    <code>←/→</code> 切换角色。文件在 <code>public/models/characters/g3d-*.glb</code>。
+  </div>
+</div>
+<div id="cross"></div>
+<div id="loading">正在加载…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./viewer/vendor/three.module.js",
+    "three/addons/": "./viewer/vendor/addons/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ---------- 角色清单 ----------
+const CHARS = [
+  { g: '现代军事 / 执法', items: [
+    { slug: 'soldier',        name: '现代步兵',   note: '数码迷彩、战术头盔、携行具' },
+    { slug: 'sci-fi-soldier', name: '科幻士兵',   note: '白色装甲 + 全罩面罩 + 青色描边' },
+    { slug: 'police-officer', name: '警察',       note: '藏青制服 + 战术背心（风格化）' },
+  ]},
+  { g: '冷兵器近战', items: [
+    { slug: 'samurai',              name: '武士',     note: '红漆胴甲 + 月牙前立 + 打刀' },
+    { slug: 'armored-knight',       name: '板甲骑士', note: '银甲金边 + 蓝日罩袍 + 羽饰盔' },
+    { slug: 'ninja',                name: '忍者',     note: '靛蓝层叠缠布 + 面罩 + 红腰带' },
+    { slug: 'leather-armor-warrior',name: '皮甲战士', note: '铆钉皮甲 + 压花胸甲 + 大胡' },
+    { slug: 'hooded-rogue',         name: '兜帽游侠', note: '深棕兜帽 + 长皮外套 + 绿围巾' },
+    { slug: 'pirate',               name: '海盗船长', note: '羽饰三角帽 + 藏青短外套' },
+  ]},
+  { g: '奇幻 · 可当敌人', items: [
+    { slug: 'orc',              name: '草原兽人', note: '小獠牙 + 顶髻长辫 + 番红花毡袍' },
+    { slug: 'goblin',           name: '哥布林技工', note: '大耳 + 黄铜护目镜 + 拼布外套' },
+    { slug: 'skeleton-warrior', name: '骷髅战士', note: '青铜盔 + 青铜肩甲 + 皮带' },
+    { slug: 'vampire',          name: '吸血鬼',   note: '黑礼服 + 红衬高领 + 酒红马甲' },
+  ]},
+  { g: '机械 / 外星', items: [
+    { slug: 'cyborg',     name: '半机械信使', note: '橙色义肢（左臂左腿）+ 炭灰制服' },
+    { slug: 'android',    name: '仿生人',     note: '象牙瓷壳 + 石墨关节 + 琥珀眼' },
+    { slug: 'alien-grey', name: '灰人',       note: '大光头 + 黑杏仁眼 + 四指细长手' },
+  ]},
+  { g: '奇幻 · 非战斗 NPC', items: [
+    { slug: 'dwarf', name: '矮人工匠',   note: '铜红编辫 + 铜环 + 宝石匠围裙', npc: true },
+    { slug: 'elf',   name: '精灵制图师', note: '长尖耳 + 粗辫 + 苔绿上衣',     npc: true },
+    { slug: 'troll', name: '桥下巨魔',   note: '灰绿苔皮 + 肩生野花',         npc: true },
+    { slug: 'witch', name: '草药师女巫', note: '茄紫宽檐帽 + 干草药 + 层裙',   npc: true },
+  ]},
+];
+// ?nopan=1 收起左右面板、画布吃满（截图用）
+if (new URLSearchParams(location.search).get('nopan')) {
+  for (const id of ['list', 'panel', 'head']) document.getElementById(id).style.display = 'none';
+  const st = document.getElementById('stage');
+  st.style.left = '0';
+  st.style.right = '0';
+}
+const BASE = '../models/characters/';
+const fileOf = (slug) => `${BASE}g3d-${slug}.glb`;
+
+// ---------- 画布 / 渲染器 ----------
+const stage = document.getElementById('stage');
+const viewW = () => stage.clientWidth;
+const viewH = () => stage.clientHeight;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(viewW(), viewH());
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1014);
+scene.fog = new THREE.Fog(0x0d1014, 10, 26);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.5;
+
+const camera = new THREE.PerspectiveCamera(35, viewW() / viewH(), 0.05, 200);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 1.0;
+controls.maxDistance = 16;
+controls.maxPolarAngle = Math.PI * 0.52;
+controls.autoRotateSpeed = 0.5;
+
+// ---------- 光照 ----------
+scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x1a2028, 1.0));
+const key = new THREE.DirectionalLight(0xffffff, 2.4);
+key.position.set(3.2, 5.4, 3.0);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 0.5;
+key.shadow.camera.far = 20;
+Object.assign(key.shadow.camera, { left: -3.2, right: 3.2, top: 3.2, bottom: -3.2 });
+key.shadow.bias = -0.0006;
+key.shadow.normalBias = 0.02;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x88aaff, 0.95);
+rim.position.set(-3.5, 2.2, -3.0);
+scene.add(rim);
+
+// ---------- 地面 ----------
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(14, 64),
+  new THREE.MeshStandardMaterial({ color: 0x1a212a, roughness: 0.92 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const grid = new THREE.GridHelper(16, 32, 0x35424f, 0x222b34);
+grid.position.y = 0.002;
+grid.material.transparent = true;
+grid.material.opacity = 0.5;
+scene.add(grid);
+
+// ---------- 载入 ----------
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const holder = new THREE.Group();
+scene.add(holder);
+
+const TARGET_H = 1.78;   // 统一身高，方便比比例
+// 第一人称相机相对 Head 骨骼的前移量：太小会看到自己胸甲内侧，太大会飘到脸前面
+const EYE_FWD = Number(new URLSearchParams(location.search).get('eye') || 0.28);
+let entry = null;        // { root, mixer, actions, head, headfront, tris, boneCount }
+let currentSlug = null;
+let speed = 1;
+let paused = false;
+let fpMode = false;
+let selectedClip = 'walk';
+
+const HOME = new THREE.Vector3();
+
+function fitView() {
+  if (!entry) return;
+  const box = new THREE.Box3().setFromObject(entry.root);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const vFov = (camera.fov * Math.PI) / 180;
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+  const dist = Math.max(size.y / 2 / Math.tan(vFov / 2), size.x / 2 / Math.tan(hFov / 2)) * 1.32;
+  HOME.set(center.x + dist * 0.22, center.y + size.y * 0.08, center.z + dist * 0.96);
+  camera.position.copy(HOME);
+  controls.target.set(center.x, center.y * 0.98, center.z);
+  controls.update();
+}
+
+function setStats(tris, mb) {
+  const el = document.getElementById('stats');
+  if (!entry) { el.innerHTML = ''; return; }
+  el.innerHTML = `<span>三角形</span><b>${tris.toLocaleString()}</b>
+     <span>文件</span><b>${mb.toFixed(2)} MB</b>
+     <span>动画</span><b>${[...entry.actions.keys()].join(' / ')}</b>
+     <span>骨骼</span><b>${entry.boneCount}</b>
+     <span>许可</span><b>CC0 1.0</b>`;
+}
+
+async function load(slug) {
+  if (slug === currentSlug) return;
+  const meta = CHARS.flatMap((g) => g.items).find((c) => c.slug === slug);
+  if (!meta) return;
+
+  const url = fileOf(slug);
+  const loading = document.getElementById('loading');
+  loading.style.display = 'grid';
+  loading.style.opacity = '1';
+  loading.textContent = `正在加载 ${meta.name}…`;
+
+  let sizeMB = 0;
+  try {
+    const res = await fetch(url, { method: 'HEAD' });
+    sizeMB = Number(res.headers.get('content-length') || 0) / 1048576;
+  } catch (e) { /* 取不到就不显示 */ }
+
+  let gltf;
+  try {
+    gltf = await loader.loadAsync(url);
+  } catch (e) {
+    loading.textContent = `加载失败：${e.message}`;
+    return;
+  }
+
+  // 清掉上一个
+  if (entry) {
+    holder.remove(entry.root);
+    entry.root.traverse((o) => {
+      if (o.isMesh) {
+        o.geometry.dispose();
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
+      }
+    });
+    entry.mixer.stopAllAction();
+  }
+
+  const root = gltf.scene;
+  let tris = 0, bones = 0;
+  root.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      o.frustumCulled = false;   // 蒙皮包围盒不随动画更新，避免被误剔除
+      const g = o.geometry;
+      tris += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+      if (o.material) o.material.side = THREE.FrontSide;
+    }
+    if (o.isSkinnedMesh && o.skeleton) bones = Math.max(bones, o.skeleton.bones.length);
+  });
+
+  // 统一身高 + 落地
+  const box = new THREE.Box3().setFromObject(root);
+  const h = box.max.y - box.min.y;
+  const k = h > 0.001 ? TARGET_H / h : 1;
+  root.scale.setScalar(k);
+  root.updateMatrixWorld(true);
+  const box2 = new THREE.Box3().setFromObject(root);
+  root.position.y -= box2.min.y;
+
+  holder.rotation.y = 0;
+  holder.add(root);
+
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = new Map();
+  for (const clip of gltf.animations) {
+    const a = mixer.clipAction(clip);
+    a.setEffectiveWeight(1);
+    a.play();
+    a.timeScale = speed;
+    actions.set(clip.name.toLowerCase(), a);
+  }
+
+  // 找 Head / headfront，供第一人称用
+  let head = null, headfront = null;
+  root.traverse((o) => {
+    if (!o.isBone) return;
+    const n = o.name.toLowerCase();
+    if (n === 'head') head = o;
+    if (n === 'headfront') headfront = o;
+  });
+
+  entry = { root, mixer, actions, head, headfront, boneCount: bones, tris };
+  currentSlug = slug;
+
+  document.getElementById('cname').textContent = meta.name;
+  document.getElementById('cnote').textContent = meta.note;
+  setStats(Math.round(tris), sizeMB);
+  buildClipButtons();
+  play(selectedClip);
+  if (fpMode) setFP(false);
+  fitView();
+  loading.style.opacity = '0';
+  setTimeout(() => { loading.style.display = 'none'; }, 380);
+}
+
+function buildClipButtons() {
+  const box = document.getElementById('clips');
+  box.innerHTML = '';
+  if (!entry) return;
+  for (const name of entry.actions.keys()) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.dataset.clip = name;
+    if (name === selectedClip) b.setAttribute('data-cur', '');
+    b.onclick = () => play(name);
+    box.appendChild(b);
+  }
+}
+
+function play(name) {
+  if (!entry || !entry.actions.has(name)) return;
+  selectedClip = name;
+  for (const [n, a] of entry.actions) {
+    if (n === name) { a.reset().setEffectiveWeight(1).play(); a.timeScale = speed; }
+    else a.stop();
+  }
+  for (const b of document.querySelectorAll('#clips button')) {
+    b.toggleAttribute('data-cur', b.dataset.clip === name);
+  }
+}
+
+// ---------- 第一人称 ----------
+const fwd = new THREE.Vector3();
+const headPos = new THREE.Vector3();
+const frontPos = new THREE.Vector3();
+const upAxis = new THREE.Vector3(0, 1, 0);
+const lookAt = new THREE.Vector3();
+
+function eyePose() {
+  if (!entry || !entry.head) return false;
+  entry.head.getWorldPosition(headPos);
+  if (entry.headfront) entry.headfront.getWorldPosition(frontPos);
+  else frontPos.copy(headPos).add(new THREE.Vector3(0, 0, 1));
+  fwd.subVectors(frontPos, headPos);
+  if (fwd.lengthSq() < 1e-8) fwd.set(0, 0, 1);
+  fwd.normalize();
+  camera.position.copy(headPos).addScaledVector(fwd, EYE_FWD).addScaledVector(upAxis, 0.045);
+  return true;
+}
+
+function setFP(on) {
+  fpMode = on;
+  document.getElementById('btnFP').toggleAttribute('data-cur', on);
+  document.getElementById('cross').style.display = on ? 'block' : 'none';
+  const rotBtn = document.getElementById('btnRot');
+  rotBtn.disabled = on;
+  controls.autoRotate = on ? false : rotBtn.hasAttribute('data-cur');
+  controls.enabled = !on;
+  camera.near = on ? 0.01 : 0.05;
+  camera.updateProjectionMatrix();
+  if (!on) fitView();
+}
+
+// 第一人称下拖动 = 转人（模拟转身）
+let dragging = false, lastX = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (!fpMode) return;
+  dragging = true;
+  lastX = e.clientX;
+});
+window.addEventListener('pointermove', (e) => {
+  if (!fpMode || !dragging) return;
+  holder.rotation.y += (e.clientX - lastX) * 0.006;
+  lastX = e.clientX;
+});
+window.addEventListener('pointerup', () => { dragging = false; });
+
+// ---------- 界面 ----------
+const listEl = document.getElementById('list');
+for (const group of CHARS) {
+  const g = document.createElement('div');
+  g.className = 'grp';
+  g.textContent = group.g;
+  listEl.appendChild(g);
+  for (const c of group.items) {
+    const el = document.createElement('div');
+    el.className = 'px-row item';
+    el.dataset.slug = c.slug;
+    el.innerHTML = `<span><span class="name">${c.name}</span><span class="sub">${c.npc ? 'NPC' : c.slug.split('-')[0]}</span></span>`;
+    el.onclick = () => {
+      for (const x of listEl.querySelectorAll('.item')) x.toggleAttribute('data-on', x === el);
+      load(c.slug);
+    };
+    listEl.appendChild(el);
+  }
+}
+
+const flat = CHARS.flatMap((g) => g.items.map((c) => c.slug));
+
+document.getElementById('btnFP').onclick = () => setFP(!fpMode);
+document.getElementById('btnRot').onclick = (e) => {
+  const on = e.currentTarget.toggleAttribute('data-cur');
+  controls.autoRotate = on;
+};
+document.getElementById('btnWire').onclick = (e) => {
+  const on = e.currentTarget.toggleAttribute('data-cur');
+  if (!entry) return;
+  entry.root.traverse((o) => {
+    if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.wireframe = on; });
+  });
+};
+document.getElementById('btnPause').onclick = (e) => {
+  paused = !paused;
+  e.currentTarget.toggleAttribute('data-cur', paused);
+  e.currentTarget.textContent = paused ? '继续' : '暂停';
+};
+document.getElementById('btnGrid').onclick = (e) => {
+  const on = e.currentTarget.toggleAttribute('data-cur');
+  grid.visible = on;
+  ground.visible = on;
+};
+for (const b of document.querySelectorAll('[data-speed]')) {
+  b.onclick = () => {
+    speed = Number(b.dataset.speed);
+    for (const x of document.querySelectorAll('[data-speed]')) x.toggleAttribute('data-cur', x === b);
+    if (entry) for (const [, a] of entry.actions) a.timeScale = speed;
+  };
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const i = flat.indexOf(currentSlug);
+  const next = flat[(i + (e.key === 'ArrowRight' ? 1 : flat.length - 1)) % flat.length];
+  const el = listEl.querySelector(`.item[data-slug="${next}"]`);
+  if (el) {
+    for (const x of listEl.querySelectorAll('.item')) x.toggleAttribute('data-on', x === el);
+    el.scrollIntoView({ block: 'nearest' });
+  }
+  load(next);
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = viewW() / viewH();
+  camera.updateProjectionMatrix();
+  renderer.setSize(viewW(), viewH());
+  if (!fpMode) fitView();
+});
+
+// ---------- 主循环 ----------
+const clock = new THREE.Clock();
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = clock.getDelta();
+  if (entry && !paused) entry.mixer.update(dt);
+  if (fpMode) {
+    if (eyePose()) {
+      lookAt.copy(headPos).addScaledVector(fwd, 8).addScaledVector(upAxis, -0.06);
+      camera.lookAt(lookAt);
+    }
+  } else {
+    controls.update();
+  }
+  renderer.render(scene, camera);
+}
+tick();
+
+// 截图 / 自动检查用
+window.__ready = false;
+window.__stats = () => ({
+  slug: currentSlug,
+  tris: entry ? Math.round(entry.tris) : 0,
+  bones: entry ? entry.boneCount : 0,
+  clips: entry ? [...entry.actions.keys()] : [],
+  fp: fpMode,
+  hasHead: !!(entry && entry.head),
+  hasHeadFront: !!(entry && entry.headfront),
+});
+
+const qs = new URLSearchParams(location.search);
+const startSlug = qs.get('only') || flat[0];
+const startEl = listEl.querySelector(`.item[data-slug="${startSlug}"]`);
+  if (startEl) for (const x of listEl.querySelectorAll('.item')) x.toggleAttribute('data-on', x === startEl);
+load(startSlug).then(() => {
+  if (qs.get('fp')) setFP(true);
+  if (qs.get('clip')) play(qs.get('clip'));
+  window.__ready = true;
+});
+</script>
+</body>
+</html>

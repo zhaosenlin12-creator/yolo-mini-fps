@@ -1,0 +1,25 @@
+name: 玩法建议
+description: 想加个新玩法、新地图、新武器 —— 报这一条
+title: '[建议] '
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: 你想加什么
+      description: 说清楚玩法、地图、武器或界面上的想法
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: 为什么想做这个
+      placeholder: 玩的时候觉得……
+
+  - type: textarea
+    id: refs
+    attributes:
+      label: 参考（截图、链接、视频）
+      render: markdown
+

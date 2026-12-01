@@ -6,6 +6,7 @@
 |---|---|---|---|---|---|
 | `anim/mesh2motion/` | 19 个人形动作 GLB，合计 1.21 MB：持枪待机、走、跑、开火、换弹，左右侧移、后退、蹲姿待机、蹲走、谨慎行走、受伤待机，受击三种，死亡四种 | GitHub 仓库 Mesh2Motion/mesh2motion-app，提交 `5d6918ef67203e68c661b3e32e8e8f227bfd953e`，目录 `static/assets/human/animations/` | CC0（该提交的 README「Licenses」一节：模型、骨架、动作都是 CC0） | 不需要 | 2026-11-12 |
 | `tex/polyhaven/<材质>/` | 5 套 1k PBR 贴图，每套 `diff`、`nor_gl`、`arm` 三张 JPG，合计 9.78 MB：`asphalt_04`、`concrete_floor_damaged_01`、`concrete_wall_008`、`container_side`、`corrugated_iron_02` | Poly Haven，文件地址取自 `https://api.polyhaven.com/files/<材质>` | CC0（许可页 `https://polyhaven.com/license`） | 不需要 | 2026-11-12 |
+| `tex/polyhaven/<材质>/*_1k.webp` | 同一批图的 WebP 版，游戏实际加载的就是它（12 张，2.33 MB）。由上面的 JPG 转码而来，来源和许可同上 | 同上（转码产物） | CC0（随原图） | 不需要 | 2026-11-29 |
 
 ## 状态
 
@@ -17,6 +18,22 @@
   - `container_side`：只取细节。照片自带的波纹和箱体几何的波纹间距对不上，所以减掉波纹，把剩下的划痕、蹭脏、凹坑叠在所有涂装金属上（集装箱、仓库外墙板、卷帘门、车），3.1 米一张；漆色、锈迹、喷字不变。
   - `corrugated_iron_02`：没有用上，也不加载。场景里的波纹板都是带真实起伏的几何体（间距 0.075 到 0.276 米，按板宽取整），照片里的细波纹从材质这一层对不上；也没有适合直接贴它的平面。
 - 动作还没有接进游戏。动作只在程序化动作显得僵硬时才换上，需要先把敌人骨架对到这套动作的骨骼上；这次没有下载它的骨架和基础模型（`skeleton.glb`、`model.glb`），要用时另行确认。
+
+## 为什么又存了一份 WebP
+
+上线以后每个人都要现下载这几张图，JPG 版 7.45 MB，WebP 版 2.33 MB（省 69%）。
+这是带宽上最大的一笔，所以转成了 WebP：转码工具 `tools/photo_webp.py`，
+质量按用途分档（底色 q=90、遮蔽/粗糙 q=90、法线 q=95）。
+
+JPG 是 Poly Haven 的原始交付件，留在仓库里当凭证和重新转码的源；构建产物里只带 WebP
+（`tools/ops_entry.mjs` 会把 JPG 从产物里去掉）。游戏取不到 WebP 时会自动退回 JPG。
+
+转码要带 ICC 配置文件：`container_side` 的底色带的是 Poly Haven 自家的 `container_wall.icm`
+（不是 sRGB），丢了以后浏览器按 sRGB 解，整个底色偏掉一截（实测平均差 19/255）。
+
+等价性验收用 `tools/photo_ab.mjs`：同一个机位，JPG 版和 WebP 版各截一张图比像素，
+再拿同一版本跑两遍当噪声基线（雨丝、倒影是按时间动的）。结果是每张源图的解码像素
+平均差 ≤ 3.13/255，超 8 的像素占比 ≤ 2.46%；画面级差异不高于噪声基线。
 
 ## 使用约定
 

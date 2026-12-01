@@ -1,0 +1,9 @@
+{
+  "_note": "固定机位：比对照片贴图和标签图集改动前后用这几处。yaw=0 朝 -Z（北），yaw=-PI/2 朝 +X（东）",
+  "poses": [
+  { "name": "street", "pos": [33.5, 0, -6], "yaw": -1.5707963, "pitch": 0.02 },
+  { "name": "yard", "pos": [-2, 0, 6], "yaw": 0.35, "pitch": -0.12 },
+  { "name": "container", "pos": [12, 0, 8], "yaw": 1.9, "pitch": -0.05 },
+  { "name": "street2", "pos": [31, 0, 12], "yaw": -2.2, "pitch": 0.05 }
+  ]
+}

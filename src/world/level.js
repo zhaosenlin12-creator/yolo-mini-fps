@@ -9,6 +9,17 @@ import { buildYardCover } from './yard_cover.js';
 import { Ground } from './ground.js';
 import { Lighting } from './lighting.js';
 import { MAP, PORTAL } from './plan.js';
+import { buildMaze } from './maze.js';
+
+// 关卡构建的分段计时。启动慢的时候要能一眼看出是合批、画布还是灯光慢，
+// 不然只能猜。名字和 main.js 里那些一样，都是 boot:xxx。
+const t0 = performance.now();
+let tMark = t0;
+const seg = (name) => {
+  const now = performance.now();
+  performance.measure(`level:${name}`, { start: tMark, end: now });
+  tMark = now;
+};
 
 // 堆场以外的分区。动态加载并各自兜错：某个分区建不起来，其余部分照常能玩
 const ZONES = [
@@ -22,6 +33,8 @@ const RED = 0x7d2a1e, BLUE = 0x1c4470, TEAL = 0x1f5e56, YELLOW = 0xb8901f, GRAY 
   MAROON = 0x5a1f24, GREEN = 0x2c4a2e;
 export const BOUNDS = { x0: -24, x1: 24, z0: -17, z1: 18 };
 export const SPAWN = { x: -9, z: 16, yaw: 0 };
+// 码头的登机坪：卸货场北侧那块空地（从仓库车辆区的卷帘大门 bayDoor 出去）。迷阵的坪在 maze.js 里
+export const DOCK_EXIT = { x: 19, z: -40 };
 
 // 地面标线和喷字（俯视图，toPx 把世界 x,z 换成画布像素）
 function paintGround(ctx, toPx, ppm) {
@@ -74,7 +87,9 @@ function paintGround(ctx, toPx, ppm) {
   text('零号泊位', 0, -12.8, 1.0, white);
 }
 
-export async function buildLevel({ scene, mats, sky, lite = false }) {
+// layout：'dock' 现有码头（五区域连通），'maze' 程序化生成的集装箱迷阵（单区、登机坪在北）
+export async function buildLevel({ scene, mats, sky, lite = false, layout = 'dock' }) {
+  const maze = layout === 'maze';
   const phys = new PhysicsWorld();
   const batch = new Batch(), decals = new Batch(), atlas = new LabelAtlas(4096, 4096);
   const rand = mulberry32(20261112);
@@ -82,6 +97,10 @@ export async function buildLevel({ scene, mats, sky, lite = false }) {
   let seed = 1;
   const box20 = (x, z, yaw, color, opt = {}) => addContainer(ctx, { x, z, yaw, color, seed: seed++, line: seed, ...opt });
 
+  const masts = [];
+  let work = null;
+  seg('start');
+  if (!maze) {
   // 西墙：三列 40 尺箱，两到三层
   [-12.4, 0, 12.4].forEach((z, i) => {
     const cols = [[BLUE, YELLOW], [RED, TEAL, BLUE], [GRAY, MAROON]][i];
@@ -91,7 +110,12 @@ export async function buildLevel({ scene, mats, sky, lite = false }) {
   [-15.9, -9.6, -3.3, 3.0, 9.3, 15.6].forEach((z, i) => {
     if (Math.abs(z - PORTAL.yardGate.z) < 0.5) return;
     const cols = [[TEAL, RED], [ORANGE, BLUE, GRAY], [MAROON, GREEN], [BLUE, YELLOW, RED], [RED, TEAL], [GREEN, ORANGE]][i];
-    cols.forEach((c, k) => box20(27.6, z, Math.PI / 2 + (rand() - 0.5) * 0.01, c, { y: k * CH, darkText: c === GRAY || c === YELLOW }));
+    cols.forEach((c, k) => box20(27.6, z, Math.PI / 2 + (rand() - 0.5) * 0.01, c, {
+      y: k * CH,
+      darkText: c === GRAY || c === YELLOW,
+      // 彩蛋：东门南侧（z 9.3）那列最底下的红箱，朝北的端板正对门洞，贴 B 站海报
+      sign: z === 9.3 && k === 0,
+    }));
   });
   // 场内
   box20(-17, -7.5, 0, RED);
@@ -107,12 +131,12 @@ export async function buildLevel({ scene, mats, sky, lite = false }) {
   box20(-13.2, 3.6, 0.52, GREEN, { wear: 0.6 });
 
   buildFence(ctx);
-  const masts = [
+  masts.push(
     lightMast(ctx, { x: -21.5, z: 16.4, aim: [-9, 7] }),
     lightMast(ctx, { x: 21.5, z: 17, aim: [9, 8], cool: true }),
     lightMast(ctx, { x: -22.6, z: -15.4, aim: [-10, -8], cool: true }),
     lightMast(ctx, { x: 20.5, z: -15.2, aim: [10, -8] }),
-  ];
+  );
 
   // 掩体和杂物
   for (const x of [-2.6, 0, 2.6]) P.jerseyBarrier(ctx, { x, z: 13.2, yaw: Math.PI / 2 + (rand() - 0.5) * 0.05 });
@@ -149,7 +173,7 @@ export async function buildLevel({ scene, mats, sky, lite = false }) {
   P.cone(ctx, { x: 5.2, z: 6.4 }); P.cone(ctx, { x: 6.5, z: 7.2 }); P.cone(ctx, { x: 4.6, z: 7.8, tip: true, yaw: 1 });
   P.cone(ctx, { x: -1.5, z: -14 }); P.cone(ctx, { x: 11.9, z: -15.4 });
   P.generator(ctx, { x: 19.2, z: 14.6, yaw: -0.5 });
-  const work = P.workLight(ctx, { x: 17.3, z: 13.2, yaw: -2.2 });
+  work = P.workLight(ctx, { x: 17.3, z: 13.2, yaw: -2.2 });
   P.cableSpool(ctx, { x: -23.6, z: -3.2, yaw: 0.3 });
   P.tarpCargo(ctx, { x: -21.4, z: -2.6, yaw: 0.1 });
   P.tarpCargo(ctx, { x: 15.2, z: -14.6, yaw: -0.15, w: 1.9, h: 1.3, d: 1.3 });
@@ -157,65 +181,89 @@ export async function buildLevel({ scene, mats, sky, lite = false }) {
   for (const x of [-14.7, 12.3]) P.bollard(ctx, { x, z: -16.4 });
   for (const x of [-5.2, 5.2]) P.bollard(ctx, { x, z: 19.3 });
   buildYardCover(ctx);
+  }
 
   buildBackdrop(ctx, scene);
+  seg('yard');
 
   // 其余分区：每个模块导出 build(ctx)，返回 { lights, spawns, paint, update }（接口见 dev/README.md）
   // 每个分区的几何体单独合批：整张图合成一个网格的话，视锥剔除就不起作用了
   const zones = [];
-  for (const [name, load] of ZONES) {
+  let mazeOut = null, spawnPoint = SPAWN, exit = null;
+  if (maze) {
+    // 迷阵：整张图自己一摊几何（箱墙、掩体、灯塔），单独合批，和码头那些分区不共用
     const zb = new Batch(), zd = new Batch();
-    try {
-      const out = (await load()).build({ ...ctx, batch: zb, decals: zd }) || {};
-      zones.push({ name, lights: out.lights || [], spawns: out.spawns || [], paint: out.paint || null, update: out.update || null });
-      zb.build(scene);
-      zd.build(scene, { cast: false });
-    } catch (e) {
-      console.error(`[level] 分区 ${name} 没建起来`, e);
+    mazeOut = buildMaze({ ...ctx, batch: zb, decals: zd });
+    zb.build(scene);
+    zd.build(scene, { cast: false });
+    masts.push(...mazeOut.masts);
+    work = mazeOut.workLight;
+    spawnPoint = mazeOut.playerSpawn;
+    exit = mazeOut.exit;
+    seg('maze');
+  } else {
+    for (const [name, load] of ZONES) {
+      const zb = new Batch(), zd = new Batch();
+      try {
+        const out = (await load()).build({ ...ctx, batch: zb, decals: zd }) || {};
+        zones.push({ name, lights: out.lights || [], spawns: out.spawns || [], paint: out.paint || null, update: out.update || null });
+        zb.build(scene);
+        zd.build(scene, { cast: false });
+        seg(`zone:${name}`);
+      } catch (e) {
+        console.error(`[level] 分区 ${name} 没建起来`, e);
+      }
     }
   }
 
   batch.build(scene);
   decals.build(scene, { cast: false });
+  seg('merge');
   atlas.finish();
+  seg('atlas');
 
   // 全图四周的隐形墙：站在屋顶边上也掉不出去
   const mx = (MAP.x0 + MAP.x1) / 2, mz = (MAP.z0 + MAP.z1) / 2, hx = (MAP.x1 - MAP.x0) / 2, hz = (MAP.z1 - MAP.z0) / 2;
   for (const [x, z, bx, bz] of [[MAP.x0 - 0.5, mz, 0.5, hz + 1], [MAP.x1 + 0.5, mz, 0.5, hz + 1], [mx, MAP.z0 - 0.5, hx + 1, 0.5], [mx, MAP.z1 + 0.5, hx + 1, 0.5]]) {
     phys.addBox(x, 10, z, bx, 10, bz, 0, 'metal').playerOnly = true;
   }
-  // 西侧箱墙顶上不让站
-  phys.addBox(-29.4, 5, 0, 0.4, 5, 19, 0, 'metal').playerOnly = true;
+  if (!maze) phys.addBox(-29.4, 5, 0, 0.4, 5, 19, 0, 'metal').playerOnly = true; // 西侧箱墙顶上不让站
 
   const ground = new Ground(mats, (c, toPx, ppm) => {
-    paintGround(c, toPx, ppm);
-    for (const z of zones) z.paint?.(c, toPx, ppm);
+    if (maze) mazeOut.paint(c, toPx, ppm);
+    else {
+      paintGround(c, toPx, ppm);
+      for (const z of zones) z.paint?.(c, toPx, ppm);
+    }
   });
   scene.add(ground.mesh);
+  seg('ground');
 
   const lighting = new Lighting(scene, sky, {
     lite,
     masts,
-    containerLight: { position: new THREE.Vector3(12, CH - 0.35, -3), target: new THREE.Vector3(7.2, 0.4, -3) },
+    containerLight: maze ? mazeOut.containerLight : { position: new THREE.Vector3(12, CH - 0.35, -3), target: new THREE.Vector3(7.2, 0.4, -3) },
     workLight: work,
     zones,
-    exitSign: new THREE.Vector3(21, 2.5, -19.6),
+    exitSign: maze ? mazeOut.exitSign : new THREE.Vector3(21, 2.5, -19.6),
   });
+  seg('lighting');
   // 倒影隔帧重画时，阴影图排到它不画的那一帧
   lighting.mirror = ground;
   // 箱内吊着的灯管
   const tube = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.09), mats.emissive(0xd8e8ff, 18));
-  tube.position.set(11.2, CH - 0.12, -3);
+  tube.position.copy(maze ? mazeOut.containerLight.position : new THREE.Vector3(11.2, CH - 0.12, -3));
   scene.add(tube);
 
-  // 敌人出生点：堆场里的几个空位，加上各分区自己报的
-  const spawns = [[-19, -9.5], [21.5, 8], [0, -9], [-14, 10], [8, 14]].map(([x, z]) => ({ x, y: 0, z, zone: 'yard' }));
+  // 敌人出生点：堆场里的几个空位（或迷阵的车道口），加上各分区自己报的
+  const spawns = maze
+    ? mazeOut.spawns.slice()
+    : [[-19, -9.5], [21.5, 8], [0, -9], [-14, 10], [8, 14]].map(([x, z]) => ({ x, y: 0, z, zone: 'yard' }));
   for (const z of zones) for (const s of z.spawns) spawns.push({ y: 0, zone: z.name, ...s });
-
   let time = 0;
   const update = (dt) => {
     time += dt;
     for (const z of zones) z.update?.(dt, time, lighting.zoneLights[z.name] || []);
   };
-  return { phys, ground, lighting, atlas, spawn: SPAWN, spawns, zones, update, bounds: BOUNDS, sizes: { CW, CH, C20 } };
+  return { phys, ground, lighting, atlas, layout, spawn: spawnPoint, spawns, zones, update, exit: maze ? exit : DOCK_EXIT, bounds: BOUNDS, sizes: { CW, CH, C20 } };
 }

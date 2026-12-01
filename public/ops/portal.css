@@ -1,0 +1,426 @@
+/*
+ * 零号码头 · 门户设计层
+ *
+ * 战区地图页（ops/index.html）、人员库页（ops/chars.html）和游戏内的行动地图浮层
+ * （src/ui/meta.css）共用这一套令牌和组件，读起来是同一个产品，不是三张皮。
+ *
+ * 令牌取值对齐游戏 HUD 的 src/ui/tokens.css：琥珀主色、近黑底、发丝细线、2px 圆角、
+ * 数字用等宽、拉丁副名全大写。字体全用系统自带，不下载字体文件。
+ *
+ * 用法：静态页写 <link rel="stylesheet" href="portal.css">（同目录，相对路径）；
+ * 游戏页在 index.html 里写 <link rel="stylesheet" href="/ops/portal.css">。
+ */
+
+:root {
+  /* 底与面 */
+  --px-bg: #080b0e;
+  --px-panel: rgb(9 13 17 / 0.78);
+  --px-panel-solid: #0b1016;
+  --px-scrim: rgb(5 7 9 / 0.66);
+
+  /* 字 */
+  --px-fg: #eef1ec;
+  --px-muted: #c5cbc6;
+  --px-dim: #8b98a5;
+
+  /* 主色与状态 */
+  --px-brand: #f2a53a;
+  --px-brand-text: #f7bd66;
+  --px-brand-soft: rgb(242 165 58 / 0.16);
+  --px-ok: #5fd07a;
+  --px-warn: #ffb637;
+  --px-danger: #ff4d3d;
+  --px-hi: #e2725b;
+
+  /* 线 */
+  --px-line: rgb(238 241 236 / 0.2);
+  --px-line-soft: rgb(238 241 236 / 0.12);
+  --px-line-strong: rgb(238 241 236 / 0.42);
+
+  /* 形 */
+  --px-radius: 2px;
+  --px-radius-sm: 1px;
+
+  /* 字体：系统自带。拉丁走 DIN 风格，中文回落系统黑体 */
+  --px-sans: "Bahnschrift", "DIN Alternate", "Segoe UI", "Microsoft YaHei UI", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif;
+  --px-mono: "IBM Plex Mono", Consolas, "SF Mono", ui-monospace, monospace;
+
+  /* 字阶 */
+  --px-t-code: 11px;
+  --px-t-label: 12px;
+  --px-t-body: 13px;
+  --px-t-title: 17px;
+  --px-t-lead: 22px;
+  --px-track-code: 0.2em;
+  --px-track-title: 0.06em;
+
+  --px-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ---------- 基础件 ---------- */
+
+/* 小节标题：左边标题、右边一条撑满的细线，副名跟在标题后面 */
+.px-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.px-head b {
+  font-size: var(--px-t-title);
+  font-weight: 600;
+  letter-spacing: var(--px-track-title);
+  color: var(--px-fg);
+}
+.px-head span {
+  font-family: var(--px-mono);
+  font-size: var(--px-t-code);
+  letter-spacing: 0.06em;
+  color: var(--px-dim);
+}
+.px-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--px-line-soft);
+}
+
+/* 编号 / 拉丁副名：等宽、全大写、拉开字距 */
+.px-code {
+  font-family: var(--px-mono);
+  font-size: var(--px-t-code);
+  letter-spacing: var(--px-track-code);
+  color: var(--px-brand);
+  text-transform: uppercase;
+}
+.px-code[data-dim] { color: var(--px-dim); }
+
+.px-title {
+  font-size: var(--px-t-lead);
+  font-weight: 600;
+  letter-spacing: var(--px-track-title);
+  color: var(--px-fg);
+  line-height: 1.15;
+}
+.px-sub {
+  font-family: var(--px-mono);
+  font-size: var(--px-t-code);
+  letter-spacing: 0.14em;
+  color: var(--px-dim);
+}
+.px-body {
+  font-size: var(--px-t-body);
+  line-height: 1.65;
+  color: var(--px-muted);
+}
+
+/* 键值对：左标签右值，等宽数字 */
+.px-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.px-meta li {
+  font-family: var(--px-mono);
+  font-size: var(--px-t-code);
+  letter-spacing: 0.04em;
+  color: var(--px-dim);
+}
+.px-meta li b {
+  color: var(--px-muted);
+  font-weight: 400;
+}
+
+/* ---------- 容器 ---------- */
+
+.px-panel {
+  border: 1px solid var(--px-line);
+  background: var(--px-panel);
+  border-radius: var(--px-radius);
+  backdrop-filter: blur(3px);
+}
+
+/* ---------- 列表行：目录、选项 ---------- */
+
+.px-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid transparent;
+  border-left: 2px solid transparent;
+  border-radius: var(--px-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms var(--px-ease), border-color 120ms var(--px-ease);
+}
+.px-row:hover { background: rgb(20 26 32 / 0.72); border-left-color: var(--px-line-strong); }
+.px-row[data-on] {
+  background: rgb(24 31 38 / 0.9);
+  border-color: var(--px-line);
+  border-left-color: var(--px-brand);
+}
+.px-row .tick {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  display: grid;
+  place-items: center;
+  color: var(--px-dim);
+}
+.px-row .tick svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.px-row[data-done] .tick { color: var(--px-ok); }
+.px-row .name {
+  display: block;
+  font-size: var(--px-t-body);
+  font-weight: 600;
+  letter-spacing: var(--px-track-title);
+  color: var(--px-fg);
+}
+.px-row .sub {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--px-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--px-dim);
+}
+.px-row .st {
+  margin-left: auto;
+  font-family: var(--px-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--px-dim);
+  white-space: nowrap;
+}
+.px-row[data-done] .st { color: var(--px-ok); }
+.px-row[data-on] .st { color: var(--px-brand); }
+
+/* ---------- 卡片：行动、装备、角色 ---------- */
+
+.px-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 15px 16px 14px;
+  border: 1px solid var(--px-line-soft);
+  border-radius: var(--px-radius);
+  background: rgb(12 17 22 / 0.72);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 140ms var(--px-ease), background 140ms var(--px-ease),
+    transform 140ms var(--px-ease);
+}
+.px-card:hover {
+  border-color: var(--px-line-strong);
+  background: rgb(18 24 31 / 0.86);
+  transform: translateY(-2px);
+}
+.px-card[data-sel] {
+  border-color: var(--px-brand);
+  background: rgb(30 25 16 / 0.9);
+  box-shadow: 0 0 0 1px var(--px-brand-soft);
+}
+.px-card[data-locked] { cursor: not-allowed; opacity: 0.55; }
+.px-card[data-locked]:hover { transform: none; }
+
+/* 卡片左上角的编号大字：压在水印位置，不抢正文 */
+.px-card .thumb {
+  position: absolute;
+  right: 10px;
+  top: 2px;
+  font-size: 62px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: rgb(238 241 236 / 0.06);
+  pointer-events: none;
+}
+.px-card .code {
+  display: block;
+  font-family: var(--px-mono);
+  font-size: var(--px-t-code);
+  letter-spacing: var(--px-track-code);
+  color: var(--px-dim);
+}
+.px-card .name {
+  display: block;
+  margin: 5px 0 3px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: var(--px-track-title);
+  color: var(--px-fg);
+}
+.px-card .where {
+  display: block;
+  font-size: var(--px-t-label);
+  letter-spacing: 0.1em;
+  color: var(--px-brand);
+}
+.px-card .brief {
+  display: block;
+  margin: 9px 0 11px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--px-muted);
+}
+.px-card .foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--px-mono);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--px-dim);
+}
+.px-card .foot .push { margin-left: auto; }
+.px-card .foot .push[data-ok] { color: var(--px-ok); }
+.px-card .foot .push[data-warn] { color: var(--px-warn); }
+/* 锁着的卡片：角标说明解锁条件 */
+.px-card .lock {
+  display: block;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--px-line-soft);
+  font-family: var(--px-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--px-hi);
+}
+
+/* ---------- 文本链接：跳去别的玩法 ---------- */
+
+.px-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--px-t-label);
+  letter-spacing: 0.1em;
+  color: var(--px-dim);
+  text-decoration: none;
+  border-bottom: 1px dashed var(--px-line);
+  padding-bottom: 2px;
+  transition: color 140ms var(--px-ease), border-color 140ms var(--px-ease);
+}
+.px-link:hover { color: var(--px-brand); border-bottom-color: var(--px-brand); }
+.px-link:focus-visible { outline: 1px solid var(--px-brand); outline-offset: 3px; }
+.px-link b { color: var(--px-muted); font-weight: 500; }
+.px-link:hover b { color: var(--px-fg); }
+
+/* 一排「其他玩法」入口 */
+.px-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--px-line-soft);
+}
+.px-nav > span {
+  font-family: var(--px-mono);
+  font-size: var(--px-t-code);
+  letter-spacing: 0.18em;
+  color: var(--px-dim);
+}
+
+/* ---------- 轻提示 ---------- */
+
+.px-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  z-index: 30;
+  transform: translateX(-50%) translateY(6px);
+  padding: 9px 18px;
+  border: 1px solid var(--px-brand);
+  border-radius: var(--px-radius);
+  background: rgb(10 14 18 / 0.94);
+  color: var(--px-brand-text);
+  font-family: var(--px-mono);
+  font-size: var(--px-t-code);
+  letter-spacing: 0.08em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--px-ease), transform 160ms var(--px-ease);
+}
+.px-toast[data-on] { opacity: 1; transform: translateX(-50%); }
+
+/* ---------- 标签 ---------- */
+
+.px-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--px-line);
+  border-radius: var(--px-radius-sm);
+  font-family: var(--px-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--px-muted);
+}
+.px-tag[data-brand] { color: var(--px-brand); border-color: var(--px-brand); }
+.px-tag[data-hi] { color: var(--px-hi); border-color: rgb(226 114 91 / 0.5); }
+.px-tag[data-ok] { color: var(--px-ok); border-color: rgb(95 208 122 / 0.45); }
+.px-tag[data-warn] { color: var(--px-warn); border-color: rgb(255 182 55 / 0.45); }
+
+/* ---------- 按钮 ---------- */
+
+.px-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 20px;
+  border: 1px solid var(--px-line);
+  border-radius: var(--px-radius);
+  background: transparent;
+  color: var(--px-fg);
+  font: inherit;
+  font-size: var(--px-t-body);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: filter 120ms var(--px-ease), transform 120ms var(--px-ease);
+}
+.px-btn:hover { filter: brightness(1.14); transform: translateY(-1px); }
+.px-btn:focus-visible { outline: 1px solid var(--px-brand); outline-offset: 2px; }
+.px-btn[data-primary] {
+  background: var(--px-brand);
+  border-color: var(--px-brand);
+  color: #17120a;
+}
+.px-btn[data-cur] {
+  background: var(--px-brand-soft);
+  border-color: var(--px-brand);
+  color: var(--px-brand);
+}
+.px-btn[data-ghost] { color: var(--px-dim); font-weight: 400; }
+.px-btn[disabled] { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+/* ---------- 网格 ---------- */
+
+.px-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+/* ---------- 无障碍：键盘焦点统一 ---------- */
+
+.px-row:focus-visible,
+.px-card:focus-visible {
+  outline: 1px solid var(--px-brand);
+  outline-offset: 2px;
+}
+

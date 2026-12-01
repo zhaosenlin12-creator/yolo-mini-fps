@@ -3,10 +3,15 @@ import * as THREE from 'three';
 // Poly Haven 的照片贴图（public/assets/tex/polyhaven，来源和许可见 public/assets/README.md）。
 // 这里负责加载、缩小、上传，再对着程序化贴图把亮度对齐，烘成游戏里实际用的几张图。
 // 任何一步失败都只警告一次，材质继续用程序化贴图。地址带 ?nophoto 时整个跳过（前后对比用）。
+//
+// 图是 WebP 不是 JPG：同一批图 WebP 小三分之二（7.45MB → 2.33MB），上线后所有人
+// 都要现下载这一份，这是带宽上最大的一笔。JPG 是 Poly Haven 的原始交付件，还在仓库里，
+// 转码工具是 tools/photo_webp.py。WebP 取不到时自动退回 JPG。
 
 const DIR = 'assets/tex/polyhaven';
 const SRC = 1024; // 原图边长
-const TIMEOUT = 8000; // 整批照片最多等这么久（毫秒），超时就按加载失败处理，不让启动卡在这里
+const TIMEOUT = 30000; // 整批照片最多等这么久（毫秒），超时就按加载失败处理，退回程序化贴图
+// 机器忙着编着色器的时候，十几张 1k 图的解码可能排在后面，等太短会白白退回程序化贴图
 // 实际接进游戏的几套。corrugated_iron_02 没有用上（原因见 README 的“状态”），所以不加载
 const SETS = ['asphalt_04', 'concrete_wall_008', 'concrete_floor_damaged_01', 'container_side'];
 const KINDS = { diff: true, nor_gl: false, arm: false }; // 值：是不是 sRGB
@@ -20,11 +25,35 @@ function warnOnce(e) {
   console.warn('[photo] 照片贴图没加载起来，改用程序化贴图', e);
 }
 
-async function decode(url, size, signal) {
+async function decode(url, size, signal, onBytes) {
   const res = await fetch(url, signal ? { signal } : undefined);
-  const blob = res.ok ? await res.blob() : null;
-  // 开发服务器对不存在的文件会回一份 index.html，所以还要看类型
-  if (!blob || !blob.type.startsWith('image/')) throw new Error(`${url} ${res.status} ${blob?.type || ''}`);
+  if (!res.ok) throw new Error(`${url} ${res.status}`);
+  // 服务端给的类型：图片就用它；文本/JSON 一律当成「这个文件不存在」
+  // （开发服务器对不存在的文件会回一份 index.html）
+  const ct = (res.headers.get('content-type') || '').split(';')[0].trim();
+  if (/^(text|application\/(json|xml|xhtml))/i.test(ct)) throw new Error(`${url} ${res.status} ${ct}`);
+  const type = ct.startsWith('image/') ? ct : (url.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+  // 带 Content-Length 的才报得出进度；读不动的（没有流）就整块拿
+  const len = Number(res.headers.get('content-length')) || 0;
+  let blob;
+  if (res.body && len) {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      onBytes?.(got, len);
+    }
+    blob = new Blob(chunks, { type });
+  } else {
+    blob = await res.blob();
+    if (blob && blob.type && !blob.type.startsWith('image/')) throw new Error(`${url} ${res.status} ${blob.type}`);
+    if (blob && !blob.type) blob = new Blob([blob], { type });
+    onBytes?.(blob.size, blob.size);
+  }
   // 解码时就翻转、缩小：省内存档不把原图传上显卡
   const o = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
   if (size < SRC) Object.assign(o, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' });
@@ -47,13 +76,37 @@ function upload(renderer, bitmap, srgb, aniso) {
 }
 
 // 开始加载（不等它）：返回的 Promise 给出 { 名字: { diff, nor, arm } }，失败时是 null
-export function loadPhotoSets(gen) {
+// onProgress(frac, text)：frac 是这一批的下载进度（0~1），给加载页显示，避免看着像卡住
+export function loadPhotoSets(gen, onProgress) {
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('nophoto')) return Promise.resolve(null);
   const size = Math.max(64, Math.round(SRC * (gen.scale || 1)));
   const base = import.meta.env?.BASE_URL || '/';
   const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT) : null;
+  // 进度：每张图各记各的，汇总成「这一批取到几成」。十二张同时下，
+  // 共用一个计数器的话读数会来回跳，看着更像卡住
+  const total = SETS.length * Object.keys(KINDS).length;
+  const each = new Array(total).fill(0); // 每张图取到的比例 0~1
+  const report = () => {
+    const frac = each.reduce((s, v) => s + v, 0) / total;
+    onProgress?.(Math.min(1, frac));
+  };
   const jobs = [];
-  for (const name of SETS) for (const kind of Object.keys(KINDS)) jobs.push(decode(`${base}${DIR}/${name}/${name}_${kind}_1k.jpg`, size, signal));
+  let k = 0;
+  for (const name of SETS) {
+    for (const kind of Object.keys(KINDS)) {
+      const id = k++;
+      const path = `${base}${DIR}/${name}/${name}_${kind}_1k`;
+      jobs.push((async () => {
+        const onBytes = (g, l) => { each[id] = l ? Math.min(1, g / l) : 0; report(); };
+        try {
+          return await decode(`${path}.webp`, size, signal, onBytes);
+        } catch (e) {
+          // 没有 WebP 就退回 JPG（老包、或者只传了原始素材的情况）
+          return await decode(`${path}.jpg`, size, signal, onBytes);
+        }
+      })().then((b) => { each[id] = 1; report(); return b; }));
+    }
+  }
   return Promise.allSettled(jobs).then((done) => {
     const bad = done.find((r) => r.status === 'rejected');
     if (bad) {
@@ -146,7 +199,7 @@ vec4 pixel(vec2 uv) {
 
 // 把加载好的照片烘成游戏用的贴图，换掉 tex 里的程序化沥青和混凝土，顺带释放用不着的图。
 // sets 是 null（没加载起来或被关掉）时什么都不做，返回 false
-export function applyPhotoSets(gen, sets, tex) {
+export async function applyPhotoSets(gen, sets, tex) {
   if (!sets) return false;
   const made = [];
   // 烘焙着色器编译失败时 three 不抛异常，烘出来是黑图：挂上钩子记下来，当成失败处理
@@ -170,6 +223,8 @@ export function applyPhotoSets(gen, sets, tex) {
     const wall = bake(CONCRETE, u(W, tex.concrete, [0.3, 0.5, 1, 0]), { srgb: true });
     const floor = bake(CONCRETE, u(F, tex.concrete, [0.25, 0.5, 1, 0]), { srgb: true });
     const detail = bake(PAINT_DETAIL, u(C, null, [1, 1, 0, 0]), {});
+    // 四个烘焙着色器一次链接完再烘。墙和地用的是同一份混凝土配方，是同一个程序，链接一次就够
+    await gen.flush();
     if (broken) throw new Error('烘焙着色器没编过');
     // 到这里都成了才换，免得换到一半
     for (const old of [tex.asphalt, tex.concrete]) for (const t of [old.map, old.normalMap, old.ormMap]) gen.free(t);

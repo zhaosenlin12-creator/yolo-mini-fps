@@ -87,20 +87,21 @@
   --space-10: calc(var(--hud-unit) * 2.5);
   --space-16: calc(var(--hud-unit) * 4);
 
-  /* 尺寸 */
+  /* 尺寸。横向的尺寸都用 min() 压一个视口比例：手机横屏只有八百多像素宽，
+     罗盘、按钮按 hud-unit 算会顶满整行，把左右两列挤没 */
   --hud-inset: calc(var(--hud-unit) * 2.25);        /* HUD 到屏幕边缘 */
   --menu-inset: clamp(var(--hud-inset), 9vw, calc(var(--hud-unit) * 11)); /* 菜单左边距 */
   --control-h-sm: calc(var(--hud-unit) * 1.625);    /* 键帽 */
   --control-h: calc(var(--hud-unit) * 2.25);        /* 画质分段按钮 */
   --control-h-lg: calc(var(--hud-unit) * 3);        /* 主按钮 */
   --icon: calc(var(--hud-unit) * 1.125);            /* 生命十字 */
-  --w-compass: calc(var(--hud-unit) * 30);
+  --w-compass: min(calc(var(--hud-unit) * 30), 58vw);
   --h-compass-ticks: calc(var(--hud-unit) * 0.625);
   --w-bar: calc(var(--hud-unit) * 11);              /* 生命条 */
-  --w-weapon: calc(var(--hud-unit) * 20);           /* 武器名一行的上限 */
-  --w-menu: calc(var(--hud-unit) * 36);
+  --w-weapon: min(calc(var(--hud-unit) * 20), 46vw); /* 武器名一行的上限 */
+  --w-menu: min(calc(var(--hud-unit) * 36), 92vw);
   --w-key: calc(var(--hud-unit) * 4.5);             /* 操作说明的键帽列 */
-  --w-btn: calc(var(--hud-unit) * 13);
+  --w-btn: min(calc(var(--hud-unit) * 13), 40vw);
   --size-reload: calc(var(--hud-unit) * 5);         /* 换弹进度环：比常见扩散下的准星大一圈，互不压线 */
   --size-dmg: calc(var(--hud-unit) * 32);           /* 受击方向弧所在的圆：弧在半径的 84%~97%，正下方的弧要落在加分条（三行）外面 */
   --cross-len: 8px;                                 /* 准星线长；准星全用整像素，保持锐利 */
@@ -164,6 +165,18 @@
   --size-mark: calc(var(--hud-unit) * 0.5);
   --size-goal: calc(var(--hud-unit) * 0.625);       /* 罗盘上目标区域的菱形（边长） */
   --duration-ready: 420ms;                 /* 冷却好时的闪一下 */
+}
+
+/* 小屏和矮屏（手机横屏、平板）：HUD 边距收紧，控件放到手指点得准的尺寸 */
+@media (max-width: 960px), (max-height: 540px) {
+  :root {
+    --hud-inset: calc(var(--hud-unit) * 1.25);
+    --menu-inset: calc(var(--hud-unit) * 1.25);
+    --w-readout: 4ch;
+    --slider-thumb-w: 12px;   /* 滑杆把手：手机上要捏得住 */
+    /* 罗盘让出更多：六百多像素宽的横屏手机上，58vw 会把左右两列挤到放不下弹药数 */
+    --w-compass: min(calc(var(--hud-unit) * 30), 48vw);
+  }
 }
 
 /* 减少动效（设置里的「动态效果」，默认跟系统的 prefers-reduced-motion，hud.js 挂 data-motion）：过渡归零；

@@ -6,7 +6,10 @@ import { dataDir, openStore } from './store.js';
 import { loadSecret, makeTokens } from './token.js';
 import { checkBoardQuery, checkRound } from './validate.js';
 
-const DEFAULT_ORIGINS = 'https://cyancity.github.io,http://localhost:5183,http://localhost:5184,http://localhost:5185,http://localhost:5188';
+const DEFAULT_ORIGINS = 'https://cyancity.github.io,https://zhaosenlin12-creator.github.io,https://codebn.cn,https://www.codebn.cn,http://localhost:5183,http://localhost:5184,http://localhost:5185,http://localhost:5188,http://localhost:8300,http://127.0.0.1:8300';
+// 局域网：页面在 http://<局域网 IP>:8300，榜单在同一个 IP 的 8823 上，
+// 这个 origin 事先列不出来，只能按「本机 / 私网地址」放行。写死名单只挡公网来源。
+const PRIVATE_ORIGIN = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?::\d+)?$/;
 const MAX_BODY = 2048;
 const GRACE_MS = 5000;
 const HOUR = 3600 * 1000;
@@ -195,7 +198,7 @@ async function handle(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const origin = req.headers.origin;
-  if (origin && config.origins.has(origin)) {
+  if (origin && (config.origins.has(origin) || PRIVATE_ORIGIN.test(origin))) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
   }

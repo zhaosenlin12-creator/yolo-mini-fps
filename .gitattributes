@@ -2,3 +2,7 @@
 *.glb binary
 *.jpg binary
 *.png binary
+# Windows 批处理必须用 CRLF：仓库里存 LF，检出到工作区一律转成 CRLF，
+# 不受各人 core.autocrlf 设置影响（cmd.exe 遇到 LF 行尾会跳行或报奇怪的错）。
+*.cmd text eol=crlf
+*.bat text eol=crlf

@@ -1,0 +1,26 @@
+<!-- 官网「学生作品」页要加的卡片。整段贴到 students.html 的 st-grid 里（放在作者
+     「AI四小只」的「星图航线」那张之后，同一作者的作品挨在一起）。结构和现有卡片完全一致，
+     不新增样式类，页面不用改 CSS。
+     插入位置交给 tools/inject_students_card.mjs 处理，手工贴的时候注意别插错位置。 -->
+<article class="st-card liquid-glass" data-href="https://codebn.cn/zero/" tabindex="0" aria-label="零号码头 DOCK ZERO">
+  <div class="st-card__media">
+    <img class="st-card__slide is-active" loading="lazy" decoding="async" src="/students-assets/beautified/dock-zero/shot-01.webp" alt="零号码头 · 战区地图行动入口">
+    <img class="st-card__slide" loading="lazy" decoding="async" src="/students-assets/beautified/dock-zero/shot-02.webp" alt="零号码头 · 暴雨夜袭中的集装箱码头战场">
+    <img class="st-card__slide" loading="lazy" decoding="async" src="/students-assets/beautified/dock-zero/shot-03.webp" alt="零号码头 · 作战人员库">
+    <button class="st-card__nav st-card__nav--prev" type="button" aria-label="上一张">&#8249;</button>
+    <button class="st-card__nav st-card__nav--next" type="button" aria-label="下一张">&#8250;</button>
+    <div class="st-card__dots"><button class="st-card__dot is-active" type="button" data-dot="0" aria-label="第 0 张"></button><button class="st-card__dot" type="button" data-dot="1" aria-label="第 1 张"></button><button class="st-card__dot" type="button" data-dot="2" aria-label="第 2 张"></button></div>
+    <span class="st-card__badge font-grotesk">AI 四小只</span>
+  </div>
+  <div class="st-card__body">
+    <span class="st-card__label font-mono">作者：AI四小只</span>
+    <h3 class="st-card__title font-grotesk">零号码头 DOCK ZERO</h3>
+    <p class="st-card__desc font-mono">浏览器里的第一人称射击：72×69 米的集装箱码头，堆场、仓库、办公楼、楼顶、街道五个区块轮转肃清，夜晚、下午、暴雨、白天四个时段，另有集装箱迷阵；步枪、爪刀、突破烟雾弹三件武器，10 套可购买换装外观、20 个作战人员模型，结算成绩进全站共用排行榜。three.js + Vite，几何体、贴图、音效都在代码里生成，网页点开即玩，也能装到桌面离线玩。</p>
+    <div class="st-card__actions">
+      <span class="st-card__open font-mono">打开作品<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+      <a class="st-card__download font-mono" href="/downloads/DockZero-Setup-1.0.0.exe" download="DockZero-Setup-1.0.0.exe" aria-label="下载零号码头 Windows 安装包（133 MB）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>下载安装包</a>
+      <a class="st-card__download font-mono" href="https://github.com/zhaosenlin12-creator/yolo-mini-fps" target="_blank" rel="noopener" aria-label="查看零号码头项目源码"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>查看源码</a>
+    </div>
+    <span class="st-card__note font-mono">Windows 安装包 · 133 MB · 下载后双击安装即可离线游玩；也可以直接在网页里试玩</span>
+  </div>
+</article>

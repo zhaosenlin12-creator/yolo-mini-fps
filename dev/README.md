@@ -26,12 +26,85 @@ startHarness(async ({ THREE, scene, mats, gear, view }) => {
 - `bench(n)` 连跑 n 帧，返回每帧毫秒数、draw call 和三角形数。
 - `input.press(code)` / `input.release(code)` 模拟按键，`game`、`player`、`level`、`scene`、`camera`、`pipeline`、`mats`、`audio`、`hud` 直接可用。
 
+## 触屏（手机、平板）
+
+- 判断条件：`(pointer: coarse)` 且有触点（`engine/touch.js` 的 `isTouchDevice`）。地址带 `?touch=1` / `?touch=0` 可以强制开或关，桌面上验收触屏面板就用这个。
+- 触屏下不做指针锁定：`Input.touch` 为真时 `active` 直接成立，`game.request()` 开打不再等锁。摇杆和按键往 `Input` 里写键码，划屏走 `input.look(dx, dy)`，玩法和武器代码不知道输入来自手指。
+- 面板是 `engine/touch.js` 生成的 `.touch`（挂在 `.hud` 里，菜单打开时随 HUD 收起）。版式照《三角洲行动》手游：左下固定摇杆（盘常驻在 `hud.css` 的 `left/bottom`，手指落在 96px 内就用盘心当圆心，落得远才退成浮动摇杆）；右下拇指弧线是开火 96 / 瞄准 62 / 换弹 48 / 跳 58 / 蹲 48 / 滑铲 52 / 喷气 48 / 左右探头 46；换枪、烟、登机三个低频键缩到左边缘竖列（40px、半透明）；左上暂停，竖屏盖一层「请横屏」。
+- 手机没有多余手指去点冲刺键：摇杆前推过 `SPRINT_PUSH`（0.86）时 `touch.js` 每帧把 `player.sprintAuto` 写成 true，`player.update` 里「`sprintAuto && f > 0` 就 wantSprint」，切换式和按住式两种冲刺模式都认。
+- 滑铲是一个键：按下直接调 `player.trySlide()`（冲刺中按蹲的同一段逻辑），站着没速度时返回 false，退化成下蹲，按键不会看起来没反应。探头是按住的 `KeyQ` / `KeyE`，按住侧身、松开回正。
+- 开火键按住后手指滑出键外照样转视角（`pointermove` 走指针捕获），倍率 `LOOK_FIRE` 比纯划屏低，泼水压枪时不会被自己的手指带飞。
+- 竖屏遮罩由 JS 量视口宽高后打 `data-portrait`（`resize` / `orientationchange` 时重算），不走 CSS 的 `orientation` 媒体查询：手机内嵌浏览器在系统开了方向锁、或浏览器自己锁竖屏时不重排视口，媒体查询会一直停在 portrait。遮罩上的「自动横屏」先要全屏 + `screen.orientation.lock('landscape')`，转成横屏就自己撤掉遮罩；浏览器拒绝时按钮换成「浏览器不让转，竖屏继续」，再点一次就按竖屏玩。转出横屏一次后 `rotateSkipped` / `rotateTried` 复位，转回竖屏会重新提示。
+- 触屏一律按省内存档起步（`main.js` 的 `lite`），画质可以在设置里往上调；`?full&touch=1` 看完整画面。
+- 验收：`node tools/mobile_probe.mjs 844 390 land`（宽、高、截图前缀）。脚本按真实手指操作走完「行动地图 → 开打 → 摇杆 → 划屏 → 开火 → 换弹 → 跳 → 暂停 → 继续 → 练习场打靶」，量有没有越出视口的元素，截图落在 `shots/mobile/`。桌面端对照：`node tools/mobile_probe.mjs 1280 800 desk desk`。
+
 ## 线上版本（GitHub Pages）
 
 - 推到 `main` 的提交由 `.github/workflows/pages.yml` 打包，发布到 `https://cyancity.github.io/yolo-mini-fps/`。打包入口只有 `index.html`，`dev/` 的预览页不上线。
 - 站点在子路径下。base 由工作流用 `--base` 传进去，仓库里没有写死，本地 `npm run build`、`npm run preview` 仍在根路径。
 - 改了资源加载、动态 `import()` 或 `index.html` 之后，按线上的子路径在本地核对一遍：`npm run build -- --base=/yolo-mini-fps/` 打包（Git Bash 里前面加 `MSYS_NO_PATHCONV=1`，否则这个路径会被改写成 Windows 路径），再起 `.claude/launch.json` 的 `game-pages`（端口 5185，等同 `npm run preview -- --base=/yolo-mini-fps/`），打开 `http://localhost:5185/yolo-mini-fps/?lite`。子路径下写成根路径的地址会直接 404。
 - 核对项：控制台没有报错，网络里没有 404，`__dbg.mats.photo` 为 true（照片贴图加载到了），`__dbg.game.soldiers.debugInfo().body` 是 `rig`（骨骼模型打进了包，`standin` 说明退回了胶囊小人）。
+
+## 发布与验收工具
+
+发布到官网（`codebn.cn/zero/`）相关的脚本都在 `tools/` 与 `deploy/`，不动游戏代码：
+
+| 命令 | 做什么 | 产物 |
+|---|---|---|
+| `npm run release:codebn` | 构建（`--base=/zero/`）+ 四项校验 + 打 tar.gz | `release/dock-zero-<日期>-zero.tar.gz` |
+| `npm run release:desktop` | 构建 `base=/` 的一份 + 校验 + 打包 Windows 安装包与绿色版 | `release/desktop/DockZero-Setup-1.0.0.exe`、`DockZero-1.0.0-portable.exe` |
+| `node tools/serve_dist.mjs --port=8399` | 把 `dist/` 按 `/zero/` 子路径挂起来（复现线上 nginx 挂法） | http://127.0.0.1:8399/zero/ |
+| `node tools/ui_check.mjs http://127.0.0.1:8399/zero` | 门户 → 选行动 → 部署 → 游戏内浮层，全链路点一遍 | 控制台报告 |
+| `node tools/perf_boot.mjs http://127.0.0.1:8399/zero/fps/` | 启动分段耗时、前 12 帧毫秒数、着色器程序数 | 控制台报告 |
+| `node tools/desktop_check.mjs --exe=... --fresh` | 桌面版冷启动：全新 profile、GPU 后端、启动耗时 | 控制台报告 |
+| `node tools/shots_release.mjs http://127.0.0.1:8399/zero` | 出发布用三张截图 | `shots/release-*.webp` |
+| `node tools/inject_students_card.mjs --fetch` | 拉线上 `students.html`，幂等插入作品卡片 | `deploy/codebn-site/students.patched.html` |
+| `node tools/check_students_card.mjs` | 用线上真实 CSS 渲染 patched 页，验卡片位置、轮播、链接 | `shots/students-card.png` |
+| `node server/smoke.mjs` | 服务端与前端契约回归（157 项） | 逐项 PASS |
+
+**两份构建产物，别搞混**（资源地址按 base 拼，base 错了就是一片 404）：
+
+| 目录 | base | 谁在用 |
+|---|---|---|
+| `dist/` | `/zero/` | 官网 `codebn.cn/zero/` 的线上产物（`release:codebn` 打的 tar.gz 就是它） |
+| `dist-local/` | `/` | 本地 `start-game.cmd` 起的服务，和 Windows 桌面安装包 |
+
+裸的 `npm run build` 写的是 `dist/`，base 是 vite 默认的 `/`。
+所以本地要跑的是 `dist-local/`：`release:desktop` 会顺手把它建出来，
+`start-game.cmd` 找不到时会自己 `npm run build -- --base=/ --outDir=dist-local` 补上
+（顺带把 `DIST_DIR=dist-local` 设上，`tools/ops_entry.mjs` 靠它放入口页）。
+
+**cmd 里的两个坑**（`start-game.cmd` 都绕开了）：
+
+- `set VAR=value && 别的命令` 会把 `&&` 前面那个空格算进值里（值变成 `value `，带尾随空格）。
+  一律写成 `set "VAR=value"`。
+- `timeout /t 1 /nobreak` 在 stdin 被重定向时会报错直接退出，等待循环一秒都不等。
+  用 `ping -n 2 127.0.0.1 >nul` 代替。
+
+**改完东西先跑本地的，再上服务器。** `tools/serve_dist.mjs` 存在的意义就是：
+线上是 nginx 把 `/zero/` 指向一个目录，本地要复现同一套路径规则，
+才能在交上去之前发现「资源指到站点根去了」这类问题。
+
+`npm run release:codebn` 的四项校验（任意一项不过就不出包）：
+入口页与游戏本体都在、产物里没有残留 `/src/` 源码引用、资源前缀按 base 改好、
+HTML 里引用的本地文件都真实存在。
+
+### 照片贴图转 WebP
+
+照片级贴图在 `public/assets/tex/polyhaven` 下，**仓库里存的是 Poly Haven 的原始 JPG**，
+上线用的是同目录下的 WebP（12 张 1k，7.45 MB → 2.33 MB）。
+
+- 转码：`python tools/photo_webp.py`（目录写死在脚本里；默认 diff/arm q=90、nor_gl q=95）
+- 只校验不写：`python tools/photo_webp.py --check`
+- **ICC 配置文件必须保留**：`container_side` 的底色带 Poly Haven 自家的 `container_wall.icm`，
+  丢了整体偏色，实测平均差 19/255。脚本会自动带上。
+- 等价性对照：`node tools/photo_ab.mjs` 复制一份 dist 做 JPG 对照产物，
+  同版本跑两遍当噪声基线，再做源图级像素比对。
+- 产物里只有 WebP：`tools/ops_entry.mjs` 在 postbuild 阶段删掉所有 `.jpg`
+  以及没用上的 `corrugated_iron_02`。
+
+运行时（`src/gfx/photo_tex.js`）先请求 `.webp`，取不到再退回 `.jpg`；
+下载进度回调喂给加载页，避免看着像卡住。整批超时 30 秒。
 
 ## 分区模块
 
@@ -107,6 +180,7 @@ startHarness(async ({ THREE, scene, mats, gear, view }) => {
 - 地面倒影（`src/world/ground.js`，开关 `__dbg.perf.mirror`）两件事：用遮挡查询包住主相机画地面的那一次（地面 `renderOrder = 1` 排到最后画），连续 3 帧一个像素都没画出来就不画倒影（仓库和办公楼里四个朝向、堆场里抬头 30 度以上都是这样）；帧间隔短于 1/95 秒时倒影最多每 1/90 秒画一次（144 帧时是 72 次每秒），不画的那一帧沿用上一张，画的时候视野放大一成留出转动的余量，瞬移或转得太快就当帧重画。同步连推的工具（`__dbg.frame(n)`、`__perf.run`、`__trace.rates`）里查询结果回不来，过 4 帧就按看得见处理，所以「看不见就不画」只在一帧一帧隔开量的工具里才看得到。
 - 体积雾（`src/engine/post_fog.js`，开关 `__dbg.perf.fog`）的步数跟着视线长度走：每步不短于 `FOG_STEP_LEN`（1 米），最少 8 步、最多 22 步，22 米以外和原来一样。13 个对比机位平均每像素 22 步降到 12.6 步。步长放到 1.5 米以上，灯头正下方那段光柱在关掉 TAA 时看得出横纹，所以定在 1 米。
 - 性能探针 `dev/perf_probe.js`（游戏页里 `await import('/dev/perf_probe.js?v=' + Date.now())`，用 `?full` 开）：`__perf.stage(5)` 放一波敌人；`__perf.run({ w, h, quality, spot })` 不限帧连跑，返回每帧毫秒数（四个朝向的平均和最差）；`__perf.single(...)` 一帧一帧隔开量，分出 JS 自己的时间和 GPU 进程的时间；`__perf.census(...)` 各遍的 draw call、三角形和 JS 耗时，加场景里的对象、材质、程序数；`__perf.passes(...)` 各遍的 GPU 计时；`__perf.glCalls(...)` 一帧里各种 GL 调用的次数；`__perf.restore()` 回到窗口尺寸。内部分辨率直接设成 `w × h`，和面板多大无关。`spot` 是分区名（取该区第一个出生点）或 `[x, z, y]`。
+- 同页面 A/B 不够用时（例如改的是内联 three.js 的着色器）：`node dev/hound_quality.js <url>` 量 `/ops/hound.html` 的告警计数、每次降档时间点和稳态帧率；`node dev/shadow_ab.js shot <url> <out.png>` 截固定机位（1280×720，等 `__ready` 再停 2.5 秒），`node dev/shadow_ab.js diff <a.png> <b.png> [y0] [y1]` 逐像素比。showcase 里有云和光晕在动，先连拍两张当噪声基线，只比下半屏（`300 720`）才看得出改动，做法见 README「入口页」一节。
 - 计时查询 `TIME_ELAPSED` 量的是 GPU 进程里两条命令之间的墙上时间：这一遍如果卡在 CPU 提交上，量到的其实是 CPU 时间。判断瓶颈看 `single` 的 js 和 gpu 哪个大，再用 320×180 量一次分出与分辨率无关的部分。
 - 2026-11-12 的基线（RTX 3070，2560×1440 输出，堆场中央，7 个武装人员加 3 架无人机，其他 agent 同时在用机器）：低 6.3 毫秒（内部 1587×893）、中 9.6（2048×1152）、高 11.6；高画质仓库里 11.9，办公楼和屋面量到 17 到 19（受干扰，偏大）。高画质一帧约 900 次 draw call、360 万三角形：主场景 256 次、倒影 232 次、阴影重画 402 次。逐项关掉：倒影约占 GPU 4 毫秒、JS 3 到 4 毫秒，阴影重画 GPU 约 2 毫秒，体积雾 1.5，AO 0.6；填充成本约每百万像素 1.6 毫秒，与分辨率无关的部分约 3.4 毫秒。
 - 灯光着色器块的两处早退在 `src/gfx/light_loop.js`（模块加载时改 three 的全局着色器块，`materials.js` 引入）：照不到的灯不算 BRDF；照不到的灯不采阴影图（`getShadow` 里的 `texture()` 换成 `textureLod(..., 0.0)`，三目改成 `if`，否则 ANGLE 转出的 HLSL 会把分支摊平、每个像素对每张阴影图都采满 5 次）。画面不变（逐像素最大差 1）。第一处在 3840×2160 只画主通道时 GPU 时间少 12%；第二处的收益还没量。`__perf.lightSkip(false)` 换回 three 原来的两个着色器块做对比。
@@ -120,6 +194,18 @@ startHarness(async ({ THREE, scene, mats, gear, view }) => {
 - 同一轮改完以后（阴影调度、倒影、体积雾三项全开，高画质、堆场中央、第 5 波、144 帧）：draw call 880 降到 495，三角形 361 万降到 192 万，GL 调用 8152 降到 5248；超高 1067 降到 528、460 万降到 209 万；60 帧时高画质 869 降到 817。2560×1440 的 gpu 中位数，阴影加倒影两项同页面连推 10.6 降到 9.6，体积雾一项交替量 8.6 降到 7.6。剩下的填充成本（同页面逐项关掉）：体积雾约 1.4（改前 2.5），倒影 0.6，AO 0.35，粒子层 0.3；渲染比例降到 0.8 能再省 2.5。
 - 超高不再按系统缩放放大出图（`game.js` 的 `QUALITY.ultra.maxPixelRatio` 2 改 1）：4K 屏开 150% 缩放时原来渲染 3840×2160，是高档的 2.25 倍像素。同一页面交替量（视口 2560×1440，每帧后 `readPixels` 等 GPU 画完，机器上有别的负载）：高 2560×1440 中位数 16.8 毫秒，超高 4032×2268 中位数 33.8 毫秒。想要更锐的画面再单独加渲染分辨率选项，不绑在画质档上。
 - 喷气的画面效果（`player.dash`，视野、模糊、速度线、枪的位移都乘它）在 `src/game/player.js`：前三分之二全开，之后按 `DASH_EASE × (1 - u²)` 随减速收，结束时剩 0.3，结束后按 `DASH_FADE`（16 每秒）收完，视野往回收时按 `DASH_FOV_BACK`（30 每秒）跟；`dashF`、`dashS` 每帧按当前偏航重算，模糊方向跟着视角转。结束后 100 毫秒视野只多 1.6 度（原来 9.7 度），模糊 0.06（原来 0.5）。位移和速度曲线没动。
+
+### 2026-11-28：ANGLE 后端是启动慢的主要瓶颈
+
+- 同一份代码、同一张 GTX 1060，只换 `--use-angle`：D3D11 整局 40–46 秒（`boot:compile` 24.4–29.7 秒），Vulkan 5.7–8.2 秒（`boot:compile` 0.68–1.53 秒）。`compileStat` 里 `pollMs` 只有 0.18–0.37 秒，说明慢在驱动**链接**本身而不是主线程轮询：`readyHist` 在 D3D11 上一路铺到 29 秒，就是一个一个串行编完。
+- 判定写在 `src/engine/gpu.js`（`api` / `serialCompile`），`main.js` 在 D3D11 上浮一句提示，让玩家用 `start-game.cmd` 换 Vulkan。核显提示（`gpu.weak`）和这条互斥。
+- 画质没变：`tools/play_bench.mjs` 两个后端各截一张同机位图，`tools/img_diff.mjs` 逐像素比。跨后端平均通道差 4.48、同后端两次 3.77，差异都来自雨滴和敌人所处动作阶段（`pctOver32` 1.64% 对 1.04%），不是后端。着色器、贴图、后处理走的是同一套源码。
+- 量法：`PERF_GPU=d3d11|vulkan PERF_OUT=.run/perf-x.json node tools/perf_boot.mjs`；进局帧率与截图用 `node tools/play_bench.mjs <url> d3d11|vulkan <名字>`；逐像素比用 `node tools/img_diff.mjs <http 地址 a> <http 地址 b>`（先切到同源页面，图片画进 canvas 才不会被跨源污染）。
+- 这台机器上 Chrome 开着自己的标签页时会抢 GPU，两次测量差得很开（Vulkan 5.7 秒和 24.7 秒各测到过）。比较优劣要在同一轮连跑，别拿不同时间的绝对值直接比。
+- 2026-11-28 补测 1920×1080（`BENCH_W=1920 BENCH_H=1080 node tools/play_bench.mjs <url> auto|vulkan <名字>`，加 `BENCH_QUALITY=low|medium|high` 切档）：Chrome 默认（Intel UHD 630，D3D11）高画质 191–234 毫秒（5.2 帧）、低画质 76–100 毫秒（13 帧）；`--force_high_performance_gpu --use-angle=vulkan`（GTX 1060）高画质 21.6–25 毫秒（41–46 帧）、中画质 15.9–17.1 毫秒（58–63 帧）。核显这边不是「降档能救」的量级，只能换独显。
+- 因为 Chrome 默认挑核显，游戏里加了两处提示：顶栏的 `.meta-gpu` 徽标（`弱` 时标黄，title 给完整 renderer 和启动办法）、行动地图上方 `.meta-warn` 警示条；同时 `MetaUI` 接了 `settings`，行动地图的 `.meta-quality` 里可以直接切低/中/高/超高（和设置页同一项，会持久化）。
+- 2026-11-28 修「卡在 95%」：后处理链（`pipeline.mat` 的 9 个全屏材质）和特效场景都不在主 `Scene` 里，`compileScene` 编不到，第一帧会现编——Vulkan 实测 431 毫秒、D3D11 673 毫秒，主线程卡着，浏览器来不及画出新进度，看起来就停在 95%。`src/engine/precompile.js` 加了 `compileMaterials`，`main.js` 先把后处理材质挂到临时场景建程序、把 `fxScene` 一起编，再一起轮询；第一帧降到 207 毫秒（Vulkan）。收尾顺序也改了：98%「准备画面…」→ 真正画一帧（`afterPaint`）→ 100%「进入行动地图…」→ 才 `meta.open()`。`__dbg.frameTimes` 记前 12 帧渲染耗时，`perf_boot` 会带出来。
+- 界面验收脚本 `node tools/ui_check.mjs <站点根>`：走一遍「门户 → 选玩法 → 选行动 → 部署链接 → 游戏内浮层选中同一场行动」，输出卡片状态、解锁逻辑和截图到 `shots/ui-*.png`。
 
 ## 手感（2026-11-12 打磨）
 

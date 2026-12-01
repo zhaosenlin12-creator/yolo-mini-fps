@@ -5,6 +5,7 @@ import * as G from './recipes_gear.js';
 import { VM_DEPTH } from '../engine/glsl.js';
 import { loadPhotoSets, applyPhotoSets, PHOTO_TILE } from './photo_tex.js';
 import { indoorUniforms, indoorPars, indoorApply } from './indoor_light.js';
+import { seg } from '../engine/bootmark.js';
 
 // 在 three 的标准材质着色器上叠加补丁；多个补丁可以叠在同一个材质上
 export function patchMaterial(mat, key, fn) {
@@ -157,7 +158,8 @@ export class Materials {
   async build(onProgress = () => {}) {
     const g = this.gen, t = this.tex;
     // 照片贴图先发出去加载，图片在后台解码，这边同时生成程序化贴图；两边都好了才往下建材质，进游戏后不会再换图
-    const photos = loadPhotoSets(g);
+    // 下载进度报给加载页：网慢的时候这一段最长，不报进度看着就像卡住
+    const photos = loadPhotoSets(g, (frac) => onProgress(0.12 + frac * 0.3, 'photo', `下载照片贴图… ${Math.round(frac * 100)}%`));
     const jobs = [
       ['asphalt', () => g.pbr(W.asphalt, { size: 2048, normal: 0.0035, orm: false, aniso: 16 })],
       ['concrete', () => g.pbr(W.concrete, { size: 1024, normal: 0.006, seed: 3 })],
@@ -179,19 +181,46 @@ export class Materials {
       ['flash', () => g.tex(G.flash, { size: 512, seed: 27, repeat: false })],
       ['lensDirt', () => g.tex(G.lensDirt, { size: 1024, seed: 29, repeat: false, mips: false })],
     ];
+    // 攒着烘：一个配方一份着色器程序，串行编的话这三十九份程序就是三十多秒。
+    // 先全部建出来，一次把链接请求发出去让驱动并行编，再逐张烘。
+    g.begin();
     for (let i = 0; i < jobs.length; i++) {
+      g.tag = jobs[i][0];
       t[jobs[i][0]] = jobs[i][1]();
-      onProgress((i + 1) / (jobs.length + 1), jobs[i][0]);
+      onProgress(0.02 + (i / jobs.length) * 0.08, jobs[i][0]);
       await new Promise((r) => setTimeout(r, 0));
     }
+    // 链接期间主线程是空的（等待都在驱动那边），每半秒把秒数写回加载页
+    const at = performance.now();
+    const ticker = setInterval(() => onProgress(0.12, `link ${Math.round((performance.now() - at) / 1000)}`), 500);
+    await g.flush();
+    clearInterval(ticker);
     // 沥青、混凝土换成照片烘的版本（程序化的那份当亮度基准，换完释放）；没加载起来就原样用程序化的
-    this.photo = applyPhotoSets(g, await photos, t);
-    onProgress(1, 'photo');
+    seg('texgen:photo');
+    this.photo = await applyPhotoSets(g, await photos, t);
+    seg('texgen:photo');
+    onProgress(0.5, 'photo');
     this.createShared();
+    // 批次继续开着：分区模块自己生成的贴图接着攒，关卡建完统一烘（见 flushTextures）
+  }
+
+  // 分区模块的贴图（办公室、地板、街道……各带自己的配方）：关卡建完统一烘一次，同样是并行链接
+  async flushTextures(onProgress = () => {}) {
+    const g = this.gen;
+    const at = performance.now();
+    const ticker = setInterval(() => onProgress(0.3, `link ${Math.round((performance.now() - at) / 1000)}`), 500);
+    await g.flush();
+    clearInterval(ticker);
+    g.end();
+    // 每批的链接/烘图耗时挂到 dbg 上，perf_boot 会打出来
+    this.stats = g.stats;
   }
 
   // 分区模块自己的贴图：按名字缓存，第一次用到时才生成。code 是 texgen 的配方（GLSL）
-  set(name, code, opts) { return (this.tex[name] ??= this.gen.pbr(code, opts)); }
+  set(name, code, opts) {
+    this.gen.tag = name;
+    return (this.tex[name] ??= this.gen.pbr(code, opts));
+  }
 
   // 分区模块自己的材质：按 key 缓存，同一个 key 全场共用一个实例（合批靠它）
   one(key, make) {

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>GLB 预览</title>
+<style>
+  html,body{margin:0;height:100%;background:#14161a;overflow:hidden}
+  canvas{display:block}
+  #hud{position:fixed;left:12px;top:10px;font:12px/1.5 ui-monospace,Consolas,monospace;color:#c9d4de;white-space:pre}
+</style>
+</head>
+<body>
+<div id="hud">…</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const q = new URLSearchParams(location.search);
+const src = q.get('src') || '/models/characters/g3d-soldier.glb';
+const animName = q.get('anim');
+const yaw = parseFloat(q.get('yaw') ?? '0.6');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14161a);
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 200);
+
+const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(2.4, 3.4, 2.2); scene.add(key);
+const rim = new THREE.DirectionalLight(0x9fd0ff, 1.5); rim.position.set(-2.6, 1.8, -2.4); scene.add(rim);
+scene.add(new THREE.HemisphereLight(0x8fa6bd, 0x1b1d21, 1.0));
+
+const grid = new THREE.GridHelper(8, 16, 0x2f353c, 0x22272d);
+scene.add(grid);
+
+const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
+const gltf = await loader.loadAsync(src);
+const root = gltf.scene;
+scene.add(root);
+
+let tris = 0;
+const mats = new Set();
+root.traverse((o) => {
+  if (o.isMesh) {
+    const g = o.geometry;
+    tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    for (const m of [].concat(o.material)) mats.add(m.name || m.uuid.slice(0, 6));
+  }
+});
+
+const box = new THREE.Box3().setFromObject(root);
+const size = box.getSize(new THREE.Vector3());
+const center = box.getCenter(new THREE.Vector3());
+const r = Math.max(size.x, size.y, size.z);
+
+// 人形按身高取景，小物件按包围盒取景
+const isBig = size.y > 0.8;
+const dist = isBig ? size.y * 1.55 : r * 2.1;
+const look = new THREE.Vector3(center.x, isBig ? box.min.y + size.y * 0.52 : center.y, center.z);
+camera.position.set(
+  look.x + Math.sin(yaw) * dist,
+  look.y + (isBig ? size.y * 0.16 : r * 0.5),
+  look.z + Math.cos(yaw) * dist,
+);
+camera.lookAt(look);
+grid.position.y = box.min.y;
+
+const anims = (gltf.animations || []).map((a) => a.name);
+let mixer = null;
+if (anims.length) {
+  mixer = new THREE.AnimationMixer(root);
+  const pick = animName ? gltf.animations.find((a) => a.name === animName) : gltf.animations[0];
+  if (pick) mixer.clipAction(pick).play();
+}
+
+document.getElementById('hud').textContent =
+  `${src.split('/').pop()}\n三角面 ${Math.round(tris).toLocaleString('en-US')} · 材质 ${mats.size} [${[...mats].join(', ')}]\n` +
+  `尺寸 ${size.x.toFixed(2)} × ${size.z.toFixed(2)} × ${size.y.toFixed(2)} m\n` +
+  `动画 ${anims.length}${anims.length ? ' [' + anims.join(', ') + ']' : ''}`;
+
+const clock = new THREE.Clock();
+function frame() {
+  requestAnimationFrame(frame);
+  if (mixer) mixer.update(clock.getDelta());
+  renderer.render(scene, camera);
+}
+frame();
+
+window.__info = { tris: Math.round(tris), mats: [...mats], anims, size: size.toArray(), box: [box.min.toArray(), box.max.toArray()] };
+window.__ready = true;
+</script>
+</body>
+</html>

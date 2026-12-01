@@ -1,10 +1,16 @@
 // 排行榜的客户端：开局领一个凭据，每打完一轮把成绩报上去，菜单里拉榜单。服务端在仓库的 server/。
 // 成绩先进 pending（存在 localStorage），有名字才报；没填名字的可以阵亡后再填，填了就补报。
-// 本机开发（localhost）报给本机起的服务，正式站点报给正式地址，互不串。别的域名（别人 fork 后自己部署的）默认不连，
-// 打包时用 VITE_BOARD_URL 指到自己的服务
-const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+//
+// 服务地址在运行时决定，一个构建包能同时跑在 GitHub Pages、官网子路径和本机，不用为每个站点重新打包：
+//   1. 打包时写死的 VITE_BOARD_URL（CI 里给正式地址用）
+//   2. 站点根的 board.config.json（部署后改这个文件就换服务，桌面版也用它指到线上）
+//   3. 本机开发（localhost / 127.0.0.1）和局域网私网地址 → 本机 8823 端口
+//   4. 已知站点的固定地址
+//   5. 同源 /zero-api（官网子路径部署时 nginx 把排行榜反代到同一个域名，不需要跨域）
+// 服务地址用页面自己的主机名：写死 localhost 的话，局域网里别人的 localhost 是他自己那台。
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(location.hostname);
 const HOSTED = { 'cyancity.github.io': 'https://arm.yolooo.cloud/dockzero' };
-const API = (import.meta.env.VITE_BOARD_URL || (LOCAL ? 'http://localhost:8823' : HOSTED[location.hostname] || '')).replace(/\/+$/, '');
+const SAME_ORIGIN_API = '/zero-api';
 const KEY = 'dockzero.board.pending.v1';
 const TIMEOUT_MS = 6000;
 const CACHE_MS = 20000;
@@ -12,9 +18,33 @@ const KEEP = 20; // 最多留这么多轮没报上去的成绩
 const TOKEN_TRIES = 3; // 开局领凭据最多试几次
 const round2 = (x) => Math.round(x * 100) / 100;
 
+// 服务地址只解析一次，解析不到就当没有榜单（单机玩，成绩留本地）
+let apiPromise = null;
+function api() {
+  if (apiPromise) return apiPromise;
+  apiPromise = (async () => {
+    const build = import.meta.env.VITE_BOARD_URL;
+    if (build) return build.replace(/\/+$/, '');
+    // 运行时配置：站点根的 board.config.json。找不到或写坏了就按后面的规则来
+    try {
+      const root = new URL(import.meta.env.BASE_URL || '/', location.origin);
+      const res = await fetch(new URL('board.config.json', root), { cache: 'no-store' });
+      if (res.ok) {
+        const cfg = await res.json();
+        if (cfg && typeof cfg.api === 'string' && cfg.api.trim()) return cfg.api.trim().replace(/\/+$/, '');
+      }
+    } catch { /* 没有这个文件就按默认规则 */ }
+    if (LOCAL) return `http://${location.hostname}:8823`;
+    if (HOSTED[location.hostname]) return HOSTED[location.hostname];
+    return location.origin + SAME_ORIGIN_API;
+  })();
+  return apiPromise;
+}
+
 async function call(path, body) {
-  if (!API) throw new Error('no board');
-  const res = await fetch(API + path, {
+  const base = await api();
+  if (!base) throw new Error('no board');
+  const res = await fetch(base + path, {
     method: body ? 'POST' : 'GET',
     headers: body ? { 'content-type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,

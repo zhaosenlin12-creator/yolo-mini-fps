@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>触屏操作预览 · 零号码头</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="../src/ui/tokens.css" />
+    <link rel="stylesheet" href="../src/ui/hud.css" />
+    <style>
+      /* 预览页自己的背景：一块假的夜场，用来看按键在亮暗背景上读不读得清 */
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #05070a;
+      }
+
+      .scene {
+        position: fixed;
+        inset: 0;
+        background:
+          radial-gradient(circle at 76% 18%, rgb(255 236 200 / 0.5) 0, transparent 22%),
+          radial-gradient(circle at 22% 74%, rgb(120 170 255 / 0.22) 0, transparent 26%),
+          linear-gradient(180deg, #0a1322 0%, #1a2a40 46%, #3a4658 62%, #10161c 100%);
+      }
+
+      .note {
+        position: fixed;
+        left: 50%;
+        bottom: 6px;
+        transform: translateX(-50%);
+        font: 11px/1.4 Consolas, monospace;
+        color: rgb(233 238 244 / 0.5);
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="scene"></div>
+    <div id="hud"></div>
+    <div class="note" id="note"></div>
+    <script type="module" src="./touch.js"></script>
+  </body>
+</html>

@@ -203,6 +203,66 @@ export class Hud {
     this.goal.set(deg == null ? [] : [deg]);
   }
 
+  // 撤离阶段：dist 是到绿烟的米数，board 为 true 时改成「按 F 登机撤离」；null 收起
+  setExfil(info) {
+    const v = this.v, el = this.el.exfil;
+    const on = !!info;
+    if (on !== v.exfil) {
+      v.exfil = on;
+      el.toggleAttribute('data-on', on);
+      if (!on) { el.removeAttribute('data-near'); v.exfilNear = false; }
+    }
+    if (!on) return;
+    const d = Math.max(0, Math.round(info.dist));
+    if (d !== v.exfilDist) {
+      v.exfilDist = d;
+      this.el.exfilDist.textContent = d > 3 ? `${d} 米` : '已抵达';
+    }
+    const near = !!info.board;
+    if (near !== v.exfilNear) {
+      v.exfilNear = near;
+      el.toggleAttribute('data-near', near);
+      this.el.exfilHint.textContent = near ? '按 F 登机撤离' : '顺着绿烟';
+    }
+  }
+
+  // 警报：info = { sec, zone } 显示倒计时（红色，秒数一秒一变才写 DOM）；info = { cut:true, zone } 显示已切断；null 收起
+  setAlarm(info) {
+    const v = this.v, el = this.el.alarm;
+    const on = !!info;
+    if (on !== v.alarm) {
+      v.alarm = on;
+      el.toggleAttribute('data-on', on);
+      if (!on) { v.alarmSec = -1; v.alarmCut = false; }
+    }
+    if (!on) return;
+    const cut = !!info.cut;
+    if (cut !== v.alarmCut) {
+      v.alarmCut = cut;
+      el.toggleAttribute('data-cut', cut);
+    }
+    if (cut) {
+      this.el.alarmT.textContent = '已切断';
+      this.el.alarmHint.textContent = '本区不会再叫援兵';
+      return;
+    }
+    const sec = Math.max(0, Math.ceil(info.sec || 0));
+    if (sec !== v.alarmSec) {
+      v.alarmSec = sec;
+      this.el.alarmT.textContent = `${sec}`;
+      this.el.alarmHint.textContent = info.zone ? `${info.zone} · 援兵抵达` : '援兵抵达';
+    }
+  }
+
+  // 准心下方的一行提示（走到警报箱前「按 F 切断」）：空串收起
+  setPrompt(text) {
+    const v = this.v;
+    if (text === v.prompt) return;
+    v.prompt = text;
+    this.el.prompt.textContent = text || '';
+    this.el.prompt.toggleAttribute('data-on', !!text);
+  }
+
   setCompass(yawDeg) {
     const yaw = Math.round((((yawDeg % 360) + 360) % 360) * 10) / 10; // 0.1° 一档
     if (yaw === this.v.yaw || Number.isNaN(yaw)) return;
@@ -278,6 +338,7 @@ export class Hud {
     this.killFx.reset();
     this.marks.set([]);
     this.goal.set([]);
+    this.setExfil(null);
     // 上一局刚挨打的弧：去掉动画属性就回到 opacity 0，下次 damage 重新从 'a' 起
     for (const arc of this.arcs) { arc.has = false; delete arc.el.dataset.anim; }
     this.arcNext = 0;
@@ -335,7 +396,7 @@ export class Hud {
 
   // ---------- 菜单 ----------
 
-  showMenu({ mode = 'hidden', progress, stats } = {}) {
+  showMenu({ mode = 'hidden', progress, note, stats } = {}) {
     const v = this.v;
     const el = this.el;
     const menu = MENUS[mode];
@@ -372,6 +433,11 @@ export class Hud {
         el.loadPct.textContent = `${pct}%`;
         el.load.setAttribute('aria-valuenow', pct);
       }
+    }
+    // 加载到哪一步了。这里不写死「请稍候」——真要卡住的时候，玩家看着这行字能知道是贴图、着色器还是关卡
+    if (key === 'loading' && note !== undefined && note !== v.loadNote) {
+      v.loadNote = note;
+      el.loadNote.textContent = note;
     }
 
     if (menu?.parts.includes('stats')) this.fillStats(stats);

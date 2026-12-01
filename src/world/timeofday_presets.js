@@ -75,4 +75,33 @@ export const PRESETS = {
     city: false,
     rim: 0,
   },
+
+  // 暴雨正午：云盖压到头顶，没有直射光，靠半球光和一屋子的雾散射看东西。
+  // 天空走 uRain 那条路（云盖满天、星月收掉、云底偏冷），地面湿透、积水漫过路沿，
+  // 室外的灯和灯牌还亮着，但被雨幕压掉大半，只在积水里留一点光斑
+  storm: {
+    sun: { dir: sunDir(58, -25), color: hex(0xc8d4e2), intensity: 1.4, soft: 1.6, bias: -0.0006, normalBias: 0.1, shadow: 0.22, weight: 1 },
+    sky: {
+      night: false,
+      zenith: v3(0.14, 0.16, 0.2), horizon: v3(0.34, 0.37, 0.42), glow: v3(0.44, 0.46, 0.5), disc: v3(1.6, 1.7, 1.9),
+      cloudLit: v3(0.5, 0.53, 0.58), cloudDark: v3(0.13, 0.145, 0.17), cloud: new THREE.Vector4(0.66, 0.1, 0.99, 0.66),
+      below: v3(0.09, 0.1, 0.11),
+    },
+    // 补光偏灰蓝、给得足：阴天没有直射光，敌人和箱子全靠它分开
+    fill: { sky: hex(0xb9c6d6), ground: hex(0x40444a), intensity: 0.95 },
+    env: 0.65,
+    fog: { color: lin(0.36, 0.4, 0.45), density: 0.011 },
+    vol: { density: 0.018, maxDist: 60, sun: 0.02, cutoff: 28 },
+    exposure: 1.02, bloom: 0.05, dirt: 0.02,
+    rain: 1,
+    ambient: lin(0.68, 0.72, 0.8),
+    sea: hex(0x14232b),
+    // 下着雨：湿透，积水涨起来
+    ground: { wetness: 1, puddle: 0.5, rainPuddle: 0.28 },
+    wet: 1,
+    lamps: { outdoor: 0.5, indoor: 0.85 },
+    glow: { outdoor: 0.55, indoor: 0.9 },
+    city: true,
+    rim: 0.35,
+  },
 };

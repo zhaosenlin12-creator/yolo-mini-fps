@@ -1,5 +1,13 @@
 node_modules/
 dist/
+# 本地启动 / 桌面安装包用的独立构建（base=/）和打出来的安装包，都是产物，不进仓库
+dist-local/
+release/
+# 构建备份、验收截图、临时下载：别进仓库（截图单独就 200MB+）
+dist.old2/
+shots/
+.run/
+.dl/
 *.log
 .DS_Store
 Thumbs.db

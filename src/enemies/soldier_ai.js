@@ -278,6 +278,7 @@ function pathLeft(s, cap) {
 }
 
 function spotted(s, m, player) {
+  const fresh = s.state !== 'combat'; // 从「没发现」转进交火才算一次，警报只报一次
   s.lastKnown.copy(player.position);
   s.seenPos.copy(player.position);
   s.lastSeenT = s.knownT = m.time;
@@ -286,6 +287,7 @@ function spotted(s, m, player) {
   sh.t = m.time;
   sh.from.copy(s.pos);
   CONTACT.soldier = true;
+  if (fresh) m.onSpot?.(s, player);
   if (s.state !== 'combat') enterCombat(s, m);
 }
 

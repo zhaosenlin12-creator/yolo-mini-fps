@@ -16,7 +16,12 @@
   /* minmax(0, …)：两侧内容再宽也不挤占罗盘所在的中列 */
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  padding: var(--hud-inset);
+  /* 刘海屏和手势条：安全区在桌面浏览器里是 0，不加也是原样 */
+  padding:
+    calc(var(--hud-inset) + env(safe-area-inset-top))
+    calc(var(--hud-inset) + env(safe-area-inset-right))
+    calc(var(--hud-inset) + env(safe-area-inset-bottom))
+    calc(var(--hud-inset) + env(safe-area-inset-left));
   overflow: hidden;
   pointer-events: none;
   user-select: none;
@@ -188,6 +193,157 @@
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius);
   background: var(--hud-scrim);
+}
+
+/* ---------- 撤离指引 ---------- */
+
+/* 撤离阶段代替「目标区域」的那一行：一个呼吸的绿点 + 到绿烟的米数 + 干什么 */
+.hud-exfil {
+  --exfil: #46e58c;
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--hud-scrim);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-wide);
+  color: var(--muted-foreground);
+}
+
+.hud-exfil[data-on] {
+  display: flex;
+}
+
+.hud-exfil b {
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.hud-exfil i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--exfil);
+  box-shadow: 0 0 8px var(--exfil);
+  animation: hud-exfil-pulse 1.6s ease-in-out infinite;
+}
+
+/* 走进登机坪：整行换成绿色，提示按 F */
+.hud-exfil[data-near] {
+  border-color: rgb(70 229 140 / 0.55);
+  background: rgb(70 229 140 / 0.12);
+  color: var(--exfil);
+}
+
+.hud-exfil[data-near] b {
+  color: var(--exfil);
+}
+
+.hud-exfil[data-near] span {
+  font-weight: var(--font-weight-semibold);
+}
+
+@keyframes hud-exfil-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+.hud[data-motion="reduced"] .hud-exfil i {
+  animation: none;
+  opacity: 1;
+}
+
+/* ---------- 警报 / 援兵倒计时 ---------- */
+
+/* 被发现后红色的一行：闪烁的警戒点 + 秒数 + 哪一区来的援兵 */
+.hud-alarm {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid rgb(255 77 61 / 0.55);
+  border-radius: var(--radius);
+  background: rgb(62 12 10 / 0.72);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-wide);
+  color: #ffb3a8;
+}
+
+.hud-alarm[data-on] {
+  display: flex;
+}
+
+.hud-alarm b {
+  min-width: 1.4em;
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--danger);
+}
+
+.hud-alarm i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 10px var(--danger);
+  animation: hud-alarm-pulse 0.9s steps(2, end) infinite;
+}
+
+/* 切断了：整行转绿，不再闪 */
+.hud-alarm[data-cut] {
+  border-color: rgb(70 229 140 / 0.45);
+  background: rgb(10 40 26 / 0.6);
+  color: #a8f0c6;
+}
+
+.hud-alarm[data-cut] b {
+  font-size: var(--text-label);
+  color: #46e58c;
+}
+
+.hud-alarm[data-cut] i {
+  background: #46e58c;
+  box-shadow: 0 0 8px #46e58c;
+  animation: none;
+}
+
+@keyframes hud-alarm-pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+.hud[data-motion="reduced"] .hud-alarm i {
+  animation: none;
+  opacity: 1;
+}
+
+/* ---------- 准心下的交互提示 ---------- */
+
+.hud-prompt {
+  grid-area: 2 / 1 / 3 / -1;
+  place-self: end center;
+  margin-bottom: calc(var(--space-16) + var(--space-4));
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--hud-scrim);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-wide);
+  color: var(--foreground);
+  opacity: 0;
+  transform: translateY(var(--space-1));
+  transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
+}
+
+.hud-prompt[data-on] {
+  opacity: 1;
+  transform: none;
 }
 
 /* ---------- 横幅 ---------- */
@@ -657,9 +813,18 @@
   position: fixed;
   inset: 0;
   z-index: var(--z-menu);
-  display: grid;
-  align-items: center;
-  padding: var(--hud-inset) var(--menu-inset);
+  /* 竖排是因为内容可能比屏幕高（手机横屏、浏览器缩放）：滚动容器里放得下就居中、放不下就从顶部开始，
+     网格的 align-items:center 在这里会把顶部那截挤到滚不到的地方 */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding:
+    calc(var(--hud-inset) + env(safe-area-inset-top))
+    calc(var(--menu-inset) + env(safe-area-inset-right))
+    calc(var(--hud-inset) + env(safe-area-inset-bottom))
+    calc(var(--menu-inset) + env(safe-area-inset-left));
   background: linear-gradient(90deg, var(--overlay-strong), var(--overlay) 55%, var(--overlay-soft));
   -webkit-backdrop-filter: blur(var(--blur-menu));
   backdrop-filter: blur(var(--blur-menu));
@@ -685,6 +850,9 @@
 
 .hud-panel {
   width: min(var(--w-menu), 100%);
+  /* 滚动容器里的居中：有富余空间时上下自动外边距把它推开，内容超高时外边距归零、从顶部开始排 */
+  flex: none;
+  margin-block: auto;
   display: grid;
   justify-items: start;
   gap: var(--space-6);
@@ -907,12 +1075,15 @@
 .hud-load {
   flex: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  row-gap: 2px;
 }
 
 .hud-load-bar {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   height: 2px;
   background: var(--border);
 }
@@ -924,6 +1095,12 @@
   transform-origin: left;
   transform: scaleX(var(--v, 0));
   transition: transform var(--duration-base) linear;
+  /* 编译着色器这种没有细粒度进度的阶段，靠这口气让玩家看得出还活着 */
+  animation: hud-load-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes hud-load-breathe {
+  50% { opacity: 0.45; }
 }
 
 .hud-load-pct {
@@ -931,6 +1108,19 @@
   font-size: var(--text-label);
   text-align: right;
   color: var(--muted-foreground);
+}
+
+/* 当前加载到哪一步。空的时候不留高度 */
+.hud-load-note {
+  flex: 0 0 100%;
+  margin: 0;
+  font-size: var(--text-label);
+  color: var(--muted-foreground);
+  opacity: 0.75;
+}
+
+.hud-load-note:empty {
+  display: none;
 }
 
 /* 按菜单状态收起的区块。写在各区块的 display 之后，靠两段选择器的特异性压过它们 */
@@ -945,6 +1135,7 @@
 /* 设置里的「动态效果」选了减弱（默认跟系统的 prefers-reduced-motion）：hud.js 在 .hud 上挂 data-motion="reduced" */
 .hud[data-motion="reduced"] .hud-health[data-low] .hud-plus,
 .hud[data-motion="reduced"] .hud-health[data-low] .hud-bar,
+.hud[data-motion="reduced"] .hud-load-bar i,
 .hud[data-motion="reduced"] > .hud-notice[data-variant="wave"][data-on] {
   animation: none;
 }
@@ -1342,6 +1533,14 @@
   color: var(--brand-text);
 }
 
+/* 「战区地图」是链接：<a> 默认 inline，height 对它无效，要显式转成 flex 才有按钮的盒子和居中 */
+.hud-actions > a.hud-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 /* 等第二次点击确认：红色描边，悬停也不变回品牌色 */
 .hud-btn.hud-btn-alt[data-confirm],
 .hud-btn.hud-btn-alt[data-confirm]:hover:not(:disabled) {
@@ -1536,4 +1735,426 @@
 /* 阵亡页：战绩收到内容的宽度，剩下的给榜单（名字那一列不至于只剩几个字） */
 .hud[data-menu="dead"] .hud-stats {
   flex: 0 1 auto;
+}
+
+/* ---------- 触屏操作（engine/touch.js 生成） ---------- */
+
+/* 面板挂在 .hud 里：菜单打开时跟着 HUD 收起，也不在暂停菜单上接手指。
+   划屏层铺满屏幕，按键和摇杆排在它后面（DOM 顺序靠后 → 画在上面、先接到手指） */
+.touch {
+  position: fixed;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.hud[data-touch] .touch {
+  display: block;
+}
+
+.hud[data-menu] .touch {
+  display: none;
+}
+
+/* 右手区：划哪都转视角。touch-action:none 挡住下拉刷新和双击缩放 */
+.touch-look {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* 固定摇杆：盘一直停在左下角，拇指落下就在盘上，不用先摸位置找圆心。
+   圆心由这里的 left/bottom（含安全区）定，touch.js 量出来当锚点；手指落得离盘很远时才临时漂过去 */
+.touch-stick {
+  position: absolute;
+  left: calc(88px + env(safe-area-inset-left));
+  bottom: calc(108px + env(safe-area-inset-bottom));
+  width: 0;
+  height: 0;
+  opacity: 0.34;
+  transition: opacity var(--duration-fast) linear;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.touch-stick[data-on] {
+  opacity: 1;
+}
+
+/* 环 116、旋钮 48、行程 58：和港口猎犬同一套尺寸 */
+.touch-ring {
+  position: absolute;
+  left: -58px;
+  top: -58px;
+  width: 116px;
+  height: 116px;
+  border: 1px solid rgb(238 241 236 / 0.42);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.1));
+  box-shadow: var(--hud-outline);
+}
+
+.touch-knob {
+  position: absolute;
+  left: -24px;
+  top: -24px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid rgb(238 241 236 / 0.62);
+  background: rgb(238 241 236 / 0.28);
+  box-shadow: var(--hud-outline);
+  will-change: transform;
+}
+
+/* 右手主弧的九个键：各自绝对定位在拇指扫过的那道弧上（坐标见下面各键），容器只负责把点击放行 */
+.touch-main {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 换枪、烟、登机一局按不了几次：缩到左边缘竖成一列，半透明，不占拇指弧线 */
+.touch-edge {
+  position: absolute;
+  left: calc(var(--space-3) + env(safe-area-inset-left));
+  top: calc(60px + env(safe-area-inset-top));
+  display: grid;
+  gap: var(--space-1-5);
+  pointer-events: none;
+}
+
+.touch-btn {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgb(238 241 236 / 0.5);
+  border-radius: 50%;
+  background: rgb(8 11 14 / 0.36);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.02em;
+  color: var(--foreground);
+  text-shadow: var(--hud-text-shadow);
+  box-shadow: var(--hud-outline);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  pointer-events: auto;
+}
+
+/* 左边缘那一列跟着 grid 走，不用绝对定位；半透明，视线不往那儿跑 */
+.touch-edge .touch-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  opacity: 0.72;
+}
+
+/* 右手主弧，从右下角往外排：
+   开火 96 是拇指自然落点，也是最大的键；瞄准、换弹顺着手感往上；跳、蹲、滑铲、喷气再上一层；
+   左右探头挂在弧线最外侧，三指玩的时候右手食指按得到 */
+.touch-fire {
+  width: 96px;
+  height: 96px;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(34px + env(safe-area-inset-bottom));
+  border-color: rgb(238 241 236 / 0.62);
+  background: rgb(8 11 14 / 0.46);
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.touch-ads {
+  width: 62px;
+  height: 62px;
+  right: calc(122px + env(safe-area-inset-right));
+  bottom: calc(28px + env(safe-area-inset-bottom));
+}
+
+.touch-reload {
+  width: 48px;
+  height: 48px;
+  right: calc(116px + env(safe-area-inset-right));
+  bottom: calc(100px + env(safe-area-inset-bottom));
+  font-size: var(--text-caption);
+}
+
+.touch-jump {
+  width: 58px;
+  height: 58px;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(142px + env(safe-area-inset-bottom));
+}
+
+.touch-crouch {
+  width: 48px;
+  height: 48px;
+  right: calc(82px + env(safe-area-inset-right));
+  bottom: calc(156px + env(safe-area-inset-bottom));
+}
+
+.touch-slide {
+  width: 52px;
+  height: 52px;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(206px + env(safe-area-inset-bottom));
+  font-size: var(--text-caption);
+}
+
+.touch-dash {
+  width: 48px;
+  height: 48px;
+  right: calc(82px + env(safe-area-inset-right));
+  bottom: calc(212px + env(safe-area-inset-bottom));
+}
+
+.touch-lean-l,
+.touch-lean-r {
+  width: 46px;
+  height: 46px;
+  bottom: calc(196px + env(safe-area-inset-bottom));
+  font-size: var(--text-caption);
+}
+
+.touch-lean-l {
+  right: calc(200px + env(safe-area-inset-right));
+}
+
+.touch-lean-r {
+  right: calc(148px + env(safe-area-inset-right));
+}
+
+/* 按住的键和开着的开关都点亮：开火、瞄准看手指，冲刺、下蹲看玩家状态（touch.js 的 sync） */
+.touch-btn[data-on],
+.touch-btn[data-latch] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-text);
+}
+
+.touch-pause {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  top: calc(var(--space-3) + env(safe-area-inset-top));
+  left: calc(var(--space-3) + env(safe-area-inset-left));
+}
+
+/* 竖屏时不放操作面板，只留一句「请横屏」：双手操作和准星在窄屏上摆不开 */
+.touch-rotate {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-3);
+  background: rgb(5 7 9 / 0.94);
+  pointer-events: auto;
+}
+
+.touch-rotate b {
+  /* 竖屏时屏幕上只有这一句话，按标题档放大 */
+  font-size: calc(var(--hud-unit) * 2);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-wide);
+}
+
+.touch-rotate span {
+  font-size: var(--text-label);
+  color: var(--muted-foreground);
+}
+
+/* 竖屏锁着转不过来时点它：先要全屏 + 横屏锁，浏览器不给才退成竖屏继续。
+   position: static 必须写：.touch-btn 是绝对定位的（按键各按 left/top 摆），这里要留在网格流里居中 */
+.touch-btn.touch-rotate-go {
+  position: static;
+  width: auto;
+  max-width: calc(100vw - var(--space-8));
+  height: 44px;
+  padding: 0 var(--space-5);
+  border-radius: 999px;
+}
+
+/* 遮罩由 touch.js 量视口宽高后打 data-portrait：内嵌浏览器里 orientation 媒体查询不一定跟手 */
+.hud[data-touch] .touch[data-portrait] .touch-rotate {
+  display: grid;
+}
+
+/* 弹药和技能图标搬到罗盘下方居中：右下角让给开火弧线上的四个大键，
+   底边让给功能条。生命条留在左下，摇杆浮上来时会短暂压住它，松手就走 */
+.hud[data-touch] .hud-br {
+  position: fixed;
+  top: calc(52px + env(safe-area-inset-top));
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
+  margin: 0;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: var(--space-5);
+}
+
+.hud[data-touch] .hud-mag {
+  font-size: var(--text-title);
+}
+
+.hud[data-touch] .hud-health {
+  margin: 0;
+}
+
+/* 窄屏上血条会顶到屏幕中间那排功能键：触屏把它压短，宽度只当余量提示 */
+.hud[data-touch] {
+  --w-bar: 96px;
+}
+
+/* 栏位（1 主武器 / 3 近战）在触屏上换成了「换枪」键，名字上面那行已经有了 */
+.hud[data-touch] .hud-slots {
+  display: none;
+}
+
+.hud[data-touch] .hud-fps {
+  margin-top: var(--space-10);
+}
+
+/* 键位提示在触屏上没有意义：键帽收起，只留名字和图标 */
+.hud[data-touch] .hud-keys,
+.hud[data-touch] .hud-ability kbd,
+.hud[data-touch] .hud-slot kbd {
+  display: none;
+}
+
+/* ---------- 小屏和矮屏 ---------- */
+
+/* 手机横屏只有三百多像素高、八百多像素宽：边距收紧，菜单收成一列，按钮按手指尺寸放大 */
+@media (max-width: 960px), (max-height: 540px) {
+  .hud-body {
+    gap: var(--space-4) var(--space-6);
+  }
+
+  .hud-keys {
+    grid-auto-flow: row;
+    grid-template-rows: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-6);
+  }
+
+  .hud-stats {
+    gap: var(--space-5) var(--space-8);
+  }
+
+  /* 技能栏和弹药之间那 78 像素在手机上正好把弹药挤出右列 */
+  .hud-br {
+    gap: var(--space-3);
+  }
+
+  /* 练习场的三项统计：手机上右列只有一百多像素，名称和数字改成上下两行、名称缩到最小字 */
+  .hud-range {
+    gap: var(--space-1) var(--space-3);
+    max-width: 100%;
+  }
+
+  .hud-range div {
+    display: grid;
+    justify-items: end;
+    gap: 0;
+  }
+
+  .hud-range div + div {
+    padding-left: var(--space-2);
+  }
+
+  .hud-range dt {
+    font-size: var(--text-caption);
+  }
+
+  .hud-range dd {
+    min-width: 0;
+    font-size: var(--text-body);
+  }
+
+  .hud-seg {
+    flex-wrap: wrap;
+  }
+
+  .hud-seg button {
+    height: max(var(--control-h), 40px);
+  }
+
+  /* 撑满一行：手指点得到，也不至于把内容挤出面板 */
+  .hud-actions {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .hud-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: max(var(--control-h-lg), 44px);
+  }
+
+  .hud > .hud-notice {
+    padding-inline: var(--space-5);
+  }
+}
+
+/* 高度不够：菜单的行距和上下留白一起收（横屏手机最常见） */
+@media (max-height: 540px) {
+  .hud-panel {
+    gap: var(--space-4);
+  }
+
+  /* 按钮排到标题下面：暂停菜单的设置区有一屏多高，主按钮压在下面得先滚到底才点得到 */
+  .hud-body {
+    order: 1;
+    /* 一列排开：横屏宽度够，战绩和设置并排会剩半行空白 */
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .hud-body > * {
+    flex: 0 0 auto;
+  }
+
+  /* 加载页那个按钮是禁用的，排到上面只会把进度条挤下去 */
+  .hud[data-menu="loading"] .hud-btn {
+    display: none;
+  }
+
+  .hud-keys,
+  .hud-stats,
+  .hud-settings,
+  .hud-board {
+    padding-block: var(--space-3);
+  }
+
+  .hud-title h1 {
+    font-size: calc(var(--hud-unit) * 2.5);
+  }
+}
+
+@media (max-width: 560px) {
+  .hud-keys {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hud-stats {
+    grid-template-columns: repeat(2, auto);
+  }
+}
+
+/* 窄横屏的右列放不下「名字 + 射击模式」两个词：模式不是触屏能改的（键盘 B），先收起名字才不至于缩成「K…」 */
+@media (max-width: 760px) {
+  .hud[data-touch] .hud-mode {
+    display: none;
+  }
 }

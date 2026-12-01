@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { corrugated } from '../gfx/geo.js';
 
 // 所有喷字、标牌都画进同一张图集，贴花合并成一个网格
+//
+// 排布用天际线（skyline）：一条从左到右的轮廓线，记着每一段的「已经用到多深」。
+// 放一个标签时找一段顶边最低、且放得下的位置放进去，再把轮廓线抬起来。
+// 原来是一排一排地排（每排的高度取排里最高的那个），排到一半的地方全空着：
+// 4096×4096 的图集只用了 49.8% 的面积，街区的招牌、涂鸦、路牌有 19 个没画出来。
 export class LabelAtlas {
   constructor(width = 4096, height = 2048) {
     this.width = width;
@@ -10,38 +15,86 @@ export class LabelAtlas {
     this.canvas.width = width;
     this.canvas.height = height;
     this.ctx = this.canvas.getContext('2d');
-    this.x = 2;
-    this.y = 2;
-    this.rowH = 0;
+    // 轮廓线：segs 是一串 { x, w, y }，y 是这一段已经用到多深（画布坐标，y 往下）
+    this.segs = [{ x: 2, w: width - 2, y: 2 }];
     this.cache = new Map();
+    this.dropped = []; // 放不下的标签（记下来：招牌画不出来就是画面少了一样东西）
+    this.area = 0; // 已经用掉的像素面积
     this.material = new THREE.MeshStandardMaterial({
       transparent: true, depthWrite: false, roughness: 0.55, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
   }
 
+  // 区间 [x, x+w) 上的最深位置（这一段已经用到多深）
+  depthAt(x, w) {
+    const end = x + w;
+    let y = 0;
+    for (const s of this.segs) {
+      if (s.x >= end) break;
+      if (s.x + s.w <= x) continue;
+      if (s.y > y) y = s.y;
+    }
+    return y;
+  }
+
+  // 找位置：先要浅（y 小），一样浅就要靠左
+  findSpot(w, h) {
+    let best = null;
+    for (const s of this.segs) {
+      const x = s.x;
+      if (x + w + 2 > this.width) break;
+      const y = this.depthAt(x, w);
+      if (y + h + 2 > this.height) continue;
+      if (!best || y < best.y) best = { x, y };
+    }
+    return best;
+  }
+
+  // 把 [x0, x1) 这段的轮廓抬到 top
+  place(x0, x1, top) {
+    const next = [];
+    for (const s of this.segs) {
+      const sEnd = s.x + s.w;
+      if (sEnd <= x0 || s.x >= x1) { next.push(s); continue; }
+      if (s.x < x0) next.push({ x: s.x, y: s.y, w: x0 - s.x });
+      if (sEnd > x1) next.push({ x: x1, y: s.y, w: sEnd - x1 });
+    }
+    next.push({ x: x0, y: top, w: x1 - x0 });
+    next.sort((a, b) => a.x - b.x);
+    this.segs = next;
+  }
+
   // draw(ctx, w, h) 在区域内作画；返回 UV 矩形 [u0, v0, u1, v1]
-  add(w, h, draw) {
-    if (this.x + w + 2 > this.width) { this.x = 2; this.y += this.rowH + 4; this.rowH = 0; }
-    if (this.y + h + 2 > this.height) { console.warn('[labels] 图集放不下了'); return [0, 0, 0.01, 0.01]; }
+  // tag 只用来报错时说明是哪个标签放不下
+  add(w, h, draw, tag = '') {
+    const spot = this.findSpot(w, h);
+    if (!spot) {
+      this.dropped.push({ tag, w, h });
+      console.warn(`[labels] 图集放不下了：${tag || '(无名)'} ${w}×${h}`);
+      return [0, 0, 0.01, 0.01];
+    }
+    const { x, y } = spot;
+    this.area += w * h;
     const ctx = this.ctx;
     ctx.save();
-    ctx.translate(this.x, this.y);
+    ctx.translate(x, y);
     ctx.beginPath();
     ctx.rect(0, 0, w, h);
     ctx.clip();
     draw(ctx, w, h);
     ctx.restore();
     const sw = this.width, sh = this.height;
-    const rect = [this.x / sw, 1 - (this.y + h) / sh, (this.x + w) / sw, 1 - this.y / sh];
-    this.x += w + 4;
-    this.rowH = Math.max(this.rowH, h);
+    const rect = [x / sw, 1 - (y + h) / sh, (x + w) / sw, 1 - y / sh];
+    // 往右留 8 像素：图集开 mipmap，挨太近的标签在远处会互相渗
+    const x1 = Math.min(this.width, x + w + 8);
+    this.place(x, x1, Math.max(y + h, this.depthAt(x, x1 - x)));
     return rect;
   }
 
   // 同一个 key 只画一次（公司名、铭牌这类重复用的标签）
   cached(key, w, h, draw) {
-    if (!this.cache.has(key)) this.cache.set(key, this.add(w, h, draw));
+    if (!this.cache.has(key)) this.cache.set(key, this.add(w, h, draw, key));
     return this.cache.get(key);
   }
 

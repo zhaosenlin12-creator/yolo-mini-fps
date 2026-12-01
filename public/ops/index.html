@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>战区地图 · OPERATIONS</title>
+<link rel="icon" href="data:,">
+<!-- 门户设计层：和游戏内的行动地图浮层共用同一套令牌和组件 -->
+<link rel="stylesheet" href="portal.css">
+<!--
+  行动入口页：一张程序化地形图，上面钉着几个玩法入口。
+  底图不打网络：高程、海面、矿脉、山体阴影全在浏览器里算（见 renderTerrain）。
+  两级结构，和游戏内的行动地图对得上：
+    玩法（港口猎犬 / 零号码头 / 作战人员库） → 该玩法下的行动 → 部署进游戏。
+  选了「零号码头」再选一场行动，部署时带上 ?mission=，进游戏直接进那一场，不再二次选择。
+-->
+<style>
+  :root {
+    /* 本页自己的别名一律指到共享令牌（portal.css）：改设计只动一处，门户页和游戏内浮层一起变 */
+    --bg: var(--px-bg);
+    --ink: var(--px-fg);
+    --dim: var(--px-dim);
+    --line: var(--px-line);
+    --panel: var(--px-panel);
+    --accent: var(--px-brand);
+    --ok: var(--px-ok);
+    --risk: var(--px-danger);
+    --sans: var(--px-sans);
+    --mono: var(--px-mono);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  #stage { position: fixed; inset: 0; overflow: hidden; }
+  /* 画布按窗口比例创建，再拉满容器：比例一致所以不会变形 */
+  #terrain {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; opacity: 0; transition: opacity 1.1s ease;
+  }
+  #terrain.on { opacity: 1; }
+
+  /* 压暗四角 + 细网纹，让白钉子和文字浮起来 */
+  .veil {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(130% 100% at 45% 42%, transparent 42%, rgba(3, 6, 9, 0.42) 82%, rgba(3, 6, 9, 0.72) 100%),
+      linear-gradient(to bottom, rgba(3, 6, 9, 0.55), transparent 18%, transparent 84%, rgba(3, 6, 9, 0.72));
+  }
+  .grain {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.16; mix-blend-mode: overlay;
+    background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0.06) 0 1px, transparent 1px 3px);
+  }
+
+  /* ---------- 顶栏 ---------- */
+  .top {
+    position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center;
+    justify-content: space-between; gap: 16px; padding: 18px 24px; pointer-events: none;
+  }
+  .top b { font-size: 13px; letter-spacing: 0.22em; font-weight: 600; }
+  .top .side { display: flex; align-items: center; gap: 14px; font-family: var(--mono); font-size: 11px; color: var(--dim); letter-spacing: 0.08em; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+
+  /* ---------- 左侧行动目录 ---------- */
+  .ops {
+    position: absolute; top: 74px; left: 24px; width: 296px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .ops h2 {
+    margin: 0 0 2px; font-size: 10px; letter-spacing: 0.3em; color: var(--dim);
+    font-weight: 600; text-transform: uppercase;
+  }
+  /* 目录行用共享组件 .px-row，样式在 portal.css 里 */
+
+  /* ---------- 地图上的钉子 ---------- */
+  .mk {
+    position: absolute; transform: translate(-50%, -50%); cursor: pointer;
+    display: grid; place-items: center; gap: 6px; padding: 6px;
+    color: #f4f8fb; filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.9));
+    transition: transform 0.2s;
+  }
+  .mk svg { width: 34px; height: 34px; display: block; }
+  .mk:hover { transform: translate(-50%, -50%) scale(1.12); }
+  .mk .lbl {
+    font-size: 12px; letter-spacing: 0.16em; white-space: nowrap;
+    padding: 2px 7px; background: rgba(4, 7, 10, 0.78); border: 1px solid var(--line);
+    opacity: 0; transform: translateY(-3px); transition: opacity 0.18s, transform 0.18s;
+  }
+  .mk:hover .lbl, .mk.on .lbl { opacity: 1; transform: translateY(0); }
+  .mk.on { color: var(--accent); }
+  .mk.on::before {
+    content: ""; position: absolute; width: 64px; height: 64px; border-radius: 50%;
+    border: 1px solid currentColor; opacity: 0.5; animation: ping 2.2s ease-out infinite;
+  }
+  @keyframes ping {
+    0% { transform: scale(0.55); opacity: 0.55; }
+    70% { transform: scale(1.25); opacity: 0; }
+    100% { opacity: 0; }
+  }
+
+  /* ---------- 简报 / 行动选择 ---------- */
+  .briefing {
+    position: absolute; left: 24px; bottom: 62px; width: min(760px, calc(100vw - 48px));
+    max-height: calc(100vh - 150px); overflow-y: auto;
+    padding: 16px 18px 14px;
+    background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--accent);
+    backdrop-filter: blur(10px); opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: opacity 0.22s, transform 0.22s;
+  }
+  .briefing.on { opacity: 1; transform: none; pointer-events: auto; }
+  .briefing .px-body { margin: 10px 0 12px; }
+  .briefing .px-meta { margin: 0 0 14px; }
+  /* 行动卡：和游戏内浮层同一套 .px-card，一行放得下三场 */
+  #b-missions:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 0 0 14px; }
+  .briefing .fan { display: flex; gap: 10px; }
+  .briefing .fan .px-btn:first-child { flex: 1; }
+  .briefing .fan .px-btn[data-ghost] { flex: 0 0 88px; }
+
+  /* ---------- 底部罗盘条 ---------- */
+  .compass {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 40px; overflow: hidden;
+    border-top: 1px solid var(--line); background: rgba(3, 6, 9, 0.82); backdrop-filter: blur(6px);
+  }
+  .compass canvas { width: 100%; height: 100%; display: block; }
+  .hint {
+    position: absolute; right: 24px; bottom: 54px; font-family: var(--mono); font-size: 10px;
+    letter-spacing: 0.1em; color: var(--dim); text-align: right; line-height: 1.9;
+  }
+  .hint kbd {
+    font-family: var(--mono); font-size: 9px; padding: 1px 5px; margin-right: 3px;
+    border: 1px solid var(--line); border-radius: 2px; color: #b6c2ce;
+  }
+
+  @media (max-width: 760px) {
+    /* 竖屏手机上顶栏右侧三格会挤成三列竖排：只留时钟，经纬度收掉 */
+    .top { padding: 14px 16px; }
+    .top b { font-size: 12px; letter-spacing: 0.16em; }
+    .top .side { gap: 10px; font-size: 10px; white-space: nowrap; }
+    .top .side > span:last-child { display: none; }
+    .ops { width: calc(100vw - 32px); left: 16px; top: 62px; }
+    .briefing { width: calc(100vw - 32px); left: 16px; bottom: 52px; max-height: calc(100vh - 120px); overflow-y: auto; }
+    .briefing .px-body { font-size: 12.5px; }
+    #b-missions:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+    .px-row { padding: 13px 12px; }      /* 手指点得准：整行 50 像素上下 */
+    .px-btn { padding: 14px 0; font-size: 15px; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="terrain" width="1280" height="720"></canvas>
+  <div class="veil"></div>
+  <div class="grain"></div>
+
+  <div class="top">
+    <b>战区地图 · OPERATIONS</b>
+    <div class="side">
+      <span><span class="dot"></span> 链路正常</span>
+      <span id="clock">--:--</span>
+      <span>51°14′N 001°26′E</span>
+    </div>
+  </div>
+
+  <aside class="ops">
+    <h2>玩法入口</h2>
+    <div id="list"></div>
+  </aside>
+
+  <div id="marks"></div>
+
+  <section class="briefing" id="brief">
+    <div class="px-head"><b id="b-name">—</b><span id="b-en"></span></div>
+    <div class="px-code" id="b-code"></div>
+    <p class="px-body" id="b-desc"></p>
+    <ul class="px-meta" id="b-meta"></ul>
+    <div id="b-missions"></div>
+    <div class="fan">
+      <button class="px-btn" id="b-go" data-primary>部 署</button>
+      <button class="px-btn" id="b-close" data-ghost>返回</button>
+    </div>
+  </section>
+
+  <div class="hint">
+    <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 选择玩法</div>
+    <div><kbd>↑</kbd><kbd>↓</kbd> 选行动 · <kbd>Enter</kbd> 部署 · <kbd>Esc</kbd> 返回</div>
+  </div>
+
+  <div class="px-toast" id="toast"></div>
+
+  <div class="compass"><canvas id="rose"></canvas></div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // 站点根：本页在 / 或 /<仓库名>/ 下，也可能被以 /ops/index.html 直接打开。
+  // 页面内的跳转都拼这个前缀，子路径部署（GitHub Pages）才不会跳到域名根。
+  const ROOT = location.pathname.replace(/(?:ops\/)?(?:index\.html)?$/, '');
+
+  // 可安装（PWA）：把 manifest 和 Service Worker 挂在站点根下，
+ // 这样从这一页「添加到桌面」装的是整个游戏，装完断网也能进。
+  // 生产构建才注册，开发服务器上注册会缓存住热更新。
+  {
+    const mf = document.createElement('link');
+    mf.rel = 'manifest';
+    mf.href = ROOT + 'manifest.webmanifest';
+    document.head.appendChild(mf);
+    const dev = !!document.querySelector('script[src*="@vite/client"]');
+    if (!dev && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register(ROOT + 'sw.js', { scope: ROOT }).catch(() => {});
+      });
+    }
+  }
+
+  // ---------- 玩法入口：战区地图上的三个入口 ----------
+  // 结构是两级：先选玩法（这里），再选该玩法下的行动（零号码头有三场），
+  // 最后带着 ?mission= 部署进游戏，游戏里不再让人选第二遍。
+  const OPS = [
+    {
+      id: 'hound',
+      code: '玩法 01',
+      name: '港口猎犬',
+      en: 'SALT LINE',
+      desc: '港口安防网失控，三台中继器被机器狗与无人机接管。切断三处上行链路，再从栈桥登船。',
+      meta: [['敌方', '机器狗 · 无人机'], ['目标', '切断 3 处中继'], ['撤离', '栈桥登船']],
+      href: ROOT + 'ops/hound.html',
+      mk: { x: 74, y: 52 },
+      icon: 'dog',
+      go: '进 入',
+    },
+    {
+      id: 'dock',
+      code: '玩法 02',
+      name: '零号码头',
+      en: 'DOCK ZERO',
+      desc: '夜袭码头、暴雨强攻、集装箱迷阵。肃清区域后小队登机，撤离点会起绿烟——坪区可能已经埋了雷。',
+      meta: [['敌方', '武装人员 · 无人机'], ['目标', '肃清 5 个区域'], ['撤离', '直升机']],
+      href: ROOT + 'fps/',
+      mk: { x: 44, y: 68 },
+      icon: 'dock',
+      go: '进 入',
+      missions: true,          // 这个玩法下面还有行动要选
+    },
+    {
+      id: 'chars',
+      code: '档案',
+      name: '作战人员库',
+      en: 'PERSONNEL',
+      desc: '二十个带骨骼动画的角色底模，6k–67k 面，全部 CC0。每人只带走路与跑步两套动作，可以直接拖进引擎。挑出想要的外观，再决定放进哪张图当敌兵或联机化身。',
+      meta: [['数量', '20 个角色'], ['动作', 'walk / run'], ['用途', '敌兵 · 化身']],
+      href: ROOT + 'ops/chars.html',
+      mk: { x: 63, y: 34 },
+      icon: 'chars',
+      go: '查 看',
+    },
+  ];
+
+  // ---------- 行动表：跟游戏里用的是同一份 src/meta/missions.js ----------
+  // 兜底副本：行动表文件还没到位时（开发服务器上没有 /ops/missions.js）先用这份，
+  // 内容和 src/meta/missions.js 一致，改一处两处都要跟着改。
+  const FALLBACK_MISSIONS = [
+    {
+      id: 'm01', code: '行动 01', name: '夜袭零号码头', map: '零号码头', layout: 'dock', tod: 'night',
+      brief: '雨夜，码头只剩值班灯。从堆场推进到仓库、办公楼、楼顶，最后沿街道收拢，肃清后到卸货场上机撤离。',
+      tag: '常规', reward: 120, sub: '夜间 · 常规 · 五个区域',
+    },
+    {
+      id: 'm02', code: '行动 02', name: '暴雨强攻', map: '零号码头', layout: 'dock', tod: 'storm',
+      brief: '白昼暴雨，能见度好但敌人补给到位：每个区域多一名守卫，脱战回血变慢，补给的弹药只有七成。',
+      tag: '强袭', reward: 200, sub: '白昼暴雨 · 强袭 · 五个区域',
+    },
+    {
+      id: 'm03', code: '行动 03', name: '迷阵搜剿', map: '集装箱迷阵', layout: 'maze', tod: 'afternoon',
+      brief: '转运区的集装箱被重新码成迷宫。没有楼顶也没有办公室，只有一条条箱子之间的窄道，无人机在上空盘旋。',
+      tag: '高风险', reward: 320, sub: '下午 · 单区三波 · 无人机',
+    },
+  ];
+  let MISSIONS = FALLBACK_MISSIONS;
+  // 产物里行动表在 /ops/missions.js（构建时从 src/meta/missions.js 拷过去）；
+  // 开发服务器上没有这个文件，就退回 /src/meta/missions.js
+  async function loadMissions() {
+    // 行动表：构建时会把 src/meta/missions.js 复制到 ops/missions.js，两条路径试一遍。
+    // 开发服务器上还没有那份复制品，才需要退回源码路径（这条只在开发时存在）
+    const devServer = !!document.querySelector('script[src*="@vite/client"]');
+    const urls = [ROOT + 'ops/missions.js'];
+    if (devServer) urls.push('/src/meta/missions.js');
+    for (const url of urls) {
+      try {
+        const m = await import(url);
+        if (m && Array.isArray(m.MISSIONS) && m.MISSIONS.length) { MISSIONS = m.MISSIONS; return true; }
+      } catch (e) { /* 换下一个地址 */ }
+    }
+    return false;
+  }
+
+  // ---------- 零号码头的进度存在本机 localStorage，读出来钉在目录上 ----------
+  const DOCK_KEY = 'dockzero.profile.v1';
+  // 解锁规则和游戏里完全一致（src/meta/save.js）：第一个行动默认开着，
+  // 前一个行动通关过，后一个就解锁
+  function readProfile() {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(DOCK_KEY) || 'null'); } catch { /* 存坏了就当没有 */ }
+    if (!raw || typeof raw !== 'object') raw = {};
+    const best = raw.best && typeof raw.best === 'object' ? raw.best : {};
+    const unlocked = new Set(Array.isArray(raw.unlocked) ? raw.unlocked : []);
+    MISSIONS.forEach((m, i) => {
+      if (i === 0) { unlocked.add(m.id); return; }
+      const prev = MISSIONS[i - 1];
+      if (best[prev.id] && best[prev.id].clears > 0) unlocked.add(m.id);
+    });
+    return { coins: Math.max(0, Math.round(Number(raw.coins) || 0)), best, unlocked };
+  }
+  let prof = { coins: 0, best: {}, unlocked: new Set() };
+  const unlockedOf = (id) => prof.unlocked.has(id);
+  // 推荐的那场：第一个开着又还没通关的；都通关了就退到最近开着的最后一场
+  const recommended = () => MISSIONS.find((m) => unlockedOf(m.id) && !prof.best[m.id])
+    || [...MISSIONS].reverse().find((m) => unlockedOf(m.id))
+    || MISSIONS[0];
+
+  const ICONS = {
+    // 侧视机器狗：躯干 + 颈 + 头 + 吻 + 耳 + 尾 + 四条腿，34px 下也认得出
+    dog: `<rect x="5" y="8.8" width="11.4" height="5.2" rx="1.1" fill="currentColor"/>
+      <polygon points="15.4,9.2 18,6 21.2,6 21.2,10.2 15.4,10.6" fill="currentColor"/>
+      <polygon points="17.9,6.2 18.7,3.3 19.6,6.2" fill="currentColor"/>
+      <rect x="21.2" y="7.5" width="2.5" height="1.8" fill="currentColor"/>
+      <polygon points="5.7,9.4 2,5.1 3.4,4.2 6.7,8.8" fill="currentColor"/>
+      <rect x="6.3" y="13.7" width="1.9" height="5.4" fill="currentColor"/>
+      <rect x="9.1" y="13.7" width="1.9" height="5.4" fill="currentColor"/>
+      <rect x="12.5" y="13.7" width="1.9" height="5.4" fill="currentColor"/>
+      <rect x="14.9" y="13.7" width="1.9" height="5.4" fill="currentColor"/>`,
+    // 码头：坡屋顶仓库 + 三扇卷帘门，比三根横条更像"堆场"
+    dock: `<polygon points="12,3.2 23,10.4 1,10.4" fill="currentColor"/>
+      <rect x="3.2" y="10.4" width="17.6" height="9.4" fill="currentColor"/>
+      <rect x="6" y="13" width="3" height="6.8" fill="#05080b"/>
+      <rect x="10.6" y="13" width="3" height="6.8" fill="#05080b"/>
+      <rect x="15.2" y="13" width="3" height="6.8" fill="#05080b"/>
+      `,
+    // 人形：头 + 肩 + 躯干 + 两臂 + 两腿，档案卡用
+    chars: `<circle cx="12" cy="4.6" r="2.7" fill="currentColor"/>
+      <rect x="8.6" y="8.2" width="6.8" height="6.4" rx="1.6" fill="currentColor"/>
+      <rect x="5.6" y="9" width="2.2" height="5.6" rx="1" fill="currentColor"/>
+      <rect x="16.2" y="9" width="2.2" height="5.6" rx="1" fill="currentColor"/>
+      <rect x="9.4" y="14.2" width="2.4" height="6.6" rx="1" fill="currentColor"/>
+      <rect x="12.2" y="14.2" width="2.4" height="6.6" rx="1" fill="currentColor"/>`,
+  };
+  const TICK_DONE = '<svg viewBox="0 0 24 24"><path d="M4 12.5 9.4 18 20 6.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const TICK_TODO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg>';
+
+  const $ = (s) => document.querySelector(s);
+  const listEl = $('#list'), marksEl = $('#marks'), briefEl = $('#brief');
+  const missionsEl = $('#b-missions');
+  let cur = -1;          // 当前选中的玩法入口
+  let curMission = null; // 当前选中的行动（只有零号码头下面有）
+
+  // 目录行
+  OPS.forEach((op, i) => {
+    const row = document.createElement('div');
+    row.className = 'px-row';
+    row.innerHTML = `<span class="tick">${TICK_TODO}</span>
+      <span><span class="name">${op.name}</span><span class="sub">${op.code} · ${op.en}</span></span>
+      <span class="st"></span>`;
+    row.addEventListener('click', () => select(i));
+    row.addEventListener('dblclick', () => deploy(i));
+    listEl.appendChild(row);
+    op.row = row;
+    op.st = row.querySelector('.st');
+    op.tick = row.querySelector('.tick');
+  });
+
+  // 地图钉子
+  OPS.forEach((op, i) => {
+    const mk = document.createElement('div');
+    mk.className = 'mk';
+    mk.style.left = op.mk.x + '%';
+    mk.style.top = op.mk.y + '%';
+    mk.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[op.icon]}</svg><span class="lbl">${op.name}</span>`;
+    mk.addEventListener('click', () => select(i));
+    mk.addEventListener('dblclick', () => deploy(i));
+    marksEl.appendChild(mk);
+    op.mk_el = mk;
+  });
+
+  function select(i) {
+    cur = i;
+    OPS.forEach((op, k) => {
+      op.row.toggleAttribute('data-on', k === i);
+      op.mk_el.classList.toggle('on', k === i);
+    });
+    const op = OPS[i];
+    $('#b-code').textContent = op.code;
+    $('#b-name').textContent = op.name;
+    $('#b-en').textContent = op.en;
+    $('#b-desc').textContent = op.desc;
+    $('#b-meta').innerHTML = op.meta.map(([k, v]) => `<li>${k} — <b>${v}</b></li>`).join('');
+    // 有行动的玩法（零号码头）下面要再选一场；选中的那场默认是「开着又还没通关」的那场
+    if (op.missions) {
+      missionsEl.hidden = false;
+      if (!curMission || !unlockedOf(curMission)) curMission = recommended().id;
+      renderMissions();
+    } else {
+      missionsEl.hidden = true;
+      missionsEl.innerHTML = '';
+    }
+    updateGo();
+    briefEl.classList.add('on');
+  }
+
+  function clear() {
+    cur = -1;
+    briefEl.classList.remove('on');
+    OPS.forEach((op) => { op.row.removeAttribute('data-on'); op.mk_el.classList.remove('on'); });
+  }
+
+  function deploy(i) {
+    if (i < 0) return;
+    const op = OPS[i];
+    if (op.missions) {
+      if (!curMission) return flash('先选一场行动');
+      // 带上行动 id：进游戏直接开这一场，不再让人在游戏里选第二遍
+      location.href = ROOT + 'fps/?mission=' + encodeURIComponent(curMission);
+      return;
+    }
+    location.href = op.href;
+  }
+
+  // 目录右侧的状态：和游戏里读的是同一份档案
+  function refreshStatus() {
+    const cleared = MISSIONS.filter((m) => prof.best[m.id] && prof.best[m.id].clears > 0).length;
+    for (const op of OPS) {
+      let st;
+      if (op.id === 'dock') st = cleared > 0 ? `已肃清 ${cleared}/${MISSIONS.length}` : `金币 ${prof.coins}`;
+      else if (op.id === 'hound') st = '3 处中继';
+      else st = '20 个角色';
+      op.st.textContent = st;
+      const done = op.id === 'dock' && cleared >= MISSIONS.length;
+      op.row.toggleAttribute('data-done', done);
+      op.tick.innerHTML = done ? TICK_DONE : TICK_TODO;
+    }
+  }
+
+  // 行动卡：和游戏内浮层用的是同一套 .px-card
+  function renderMissions() {
+    missionsEl.innerHTML = MISSIONS.map((m, i) => {
+      const locked = !unlockedOf(m.id);
+      const best = prof.best[m.id];
+      const sel = m.id === curMission;
+      const prev = MISSIONS[i - 1];
+      const num = (m.code.match(/\d+/) || [''])[0];
+      return `<button class="px-card" type="button" data-mission="${m.id}"${sel ? ' data-sel' : ''}${locked ? ' data-locked' : ''}>
+        <span class="thumb">${num}</span>
+        <span class="code">${m.code} · ${m.map}</span>
+        <span class="name">${m.name}</span>
+        <span class="where">${m.sub || ''}</span>
+        <span class="brief">${m.brief}</span>
+        <span class="foot">
+          <span class="px-tag"${m.tag === '高风险' ? ' data-hi' : ''}>${m.tag || '常规'}</span>
+          <span>奖励 ${m.reward}</span>
+          <span class="push"${best ? ' data-ok' : ''}>${best ? `已通关 ${best.clears} 次` : '未通关'}</span>
+        </span>
+        ${locked ? `<span class="lock">通关「${prev ? prev.name : ''}」解锁</span>` : ''}
+      </button>`;
+    }).join('');
+  }
+
+  function updateGo() {
+    const op = cur >= 0 ? OPS[cur] : null;
+    const btn = $('#b-go');
+    if (op && op.missions) {
+      btn.textContent = curMission ? '部 署' : '先选行动';
+      btn.disabled = !curMission;
+      return;
+    }
+    btn.textContent = op ? (op.go || '进 入') : '进 入';
+    btn.disabled = false;
+  }
+
+  // 轻提示：动作不对时说一句，不打断流程
+  let toastTimer = 0;
+  function flash(text) {
+    const el = $('#toast');
+    el.textContent = text;
+    el.setAttribute('data-on', '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.removeAttribute('data-on'), 2200);
+  }
+
+  missionsEl.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-mission]');
+    if (!card) return;
+    const id = card.dataset.mission;
+    if (!unlockedOf(id)) return flash('还没解锁：先通关前一个行动');
+    curMission = id;
+    renderMissions();
+    updateGo();
+  });
+
+  $('#b-go').addEventListener('click', () => deploy(cur));
+  $('#b-close').addEventListener('click', clear);
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') return clear();
+    if (e.key === 'Enter' && cur >= 0) { e.preventDefault(); return deploy(cur); }
+    if (/^[1-9]$/.test(e.key) && Number(e.key) <= OPS.length) return select(Number(e.key) - 1);
+    // 方向键在行动之间移动：和用鼠标点卡片是一回事
+    if (cur >= 0 && OPS[cur].missions && ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault();
+      const n = MISSIONS.length;
+      const i = Math.max(0, MISSIONS.findIndex((m) => m.id === curMission));
+      const d = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+      const next = MISSIONS[(i + d + n) % n];
+      if (!unlockedOf(next.id)) return flash('还没解锁：先通关前一个行动');
+      curMission = next.id;
+      renderMissions();
+      updateGo();
+    }
+  });
+
+  // 行动表到位后重算解锁状态和目录上的进度
+  prof = readProfile();
+  refreshStatus();
+  loadMissions().then(() => {
+    prof = readProfile();
+    refreshStatus();
+    if (cur >= 0) select(cur);
+  });
+
+  // 时钟
+  const pad = (n) => String(n).padStart(2, '0');
+  const tickClock = () => {
+    const d = new Date();
+    $('#clock').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())} LOCAL`;
+  };
+  tickClock();
+  setInterval(tickClock, 15000);
+
+  // ---------- 地形底图：GPU 端程序化地形 ----------
+  // 2D 逐像素做不出岩石质感（放大了就是一团雾），这里改在片元着色器里算：
+  // 高程 → 法线 → 单向光 + 天光 + 水面反光 + 云影。渲染一次就停，不做动画。
+  const VERT = 'attribute vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }';
+
+  const FRAG = `
+precision highp float;
+uniform vec2 uRes;
+uniform float uAR;
+uniform float uExag;
+
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash(i), b = hash(i + vec2(1.0, 0.0));
+  float c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm2(vec2 p){ return (noise(p) * 0.5 + noise(p * 2.03 + vec2(11.3, 5.7)) * 0.25) / 0.75; }
+float fbm3(vec2 p){
+  float s = 0.0, a = 0.5, n = 0.0;
+  for (int i = 0; i < 3; i++) { s += a * noise(p); n += a; p = p * 2.03 + vec2(11.3, 5.7); a *= 0.5; }
+  return s / n;
+}
+float fbm4(vec2 p){
+  float s = 0.0, a = 0.5, n = 0.0;
+  for (int i = 0; i < 4; i++) { s += a * noise(p); n += a; p = p * 2.03 + vec2(11.3, 5.7); a *= 0.5; }
+  return s / n;
+}
+float ridged4(vec2 p){
+  float s = 0.0, a = 0.5, n = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float v = 1.0 - abs(noise(p) * 2.0 - 1.0);
+    s += a * v * v; n += a; p = p * 2.07 + vec2(7.1, 13.9); a *= 0.5;
+  }
+  return s / n;
+}
+
+// 高程：> 0 陆地，< 0 海。uv 是 0..1，噪声坐标乘 uAR 保证不被拉伸
+float H(vec2 uv){
+  vec2 n = uv * vec2(uAR, 1.0);
+  vec2 w = n + vec2(fbm2(n * 2.2) - 0.5, fbm2(n * 2.2 + 5.3) - 0.5) * 0.3;
+  float tilt = 1.0 - (uv.x * 0.5 + uv.y * 0.95) * 0.44;
+  float h = fbm4(w * 1.7 + vec2(2.3, 7.1)) * 0.86 + tilt * 0.46 - 0.6;
+  float belt = smoothstep(0.52, 0.74, fbm3(w * 1.3 + vec2(31.0, 13.0)));
+  h += ridged4(w * 3.0) * 0.1 * belt * smoothstep(0.0, 0.2, h);
+  h += (fbm3(n * 6.0) - 0.5) * 0.05;
+  h += (fbm3(n * 16.0) - 0.5) * 0.018;
+  return h;
+}
+
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec2 n = uv * vec2(uAR, 1.0);
+  float ex = 0.9 / uRes.x, ey = 0.9 / uRes.y;
+
+  float h = H(uv);
+  // 前向差分求坡度（比中心差分少两次整体求值）
+  float hx = H(uv + vec2(ex, 0.0)) - h;
+  float hy = H(uv + vec2(0.0, ey)) - h;
+  vec3 nrm = normalize(vec3(-hx * uExag, -hy * uExag, 1.0));
+
+  vec3 L = normalize(vec3(-0.56, -0.60, 0.57));
+  float sh = clamp(dot(nrm, L), 0.0, 1.0);
+  float slope = clamp(length(vec2(hx, hy)) * 30.0, 0.0, 1.0);
+  vec3 col;
+
+  if (h < 0.0) {
+    // ---- 海 ----
+    float depth = clamp(-h / 0.55, 0.0, 1.0);
+    col = mix(vec3(0.062, 0.095, 0.115), vec3(0.008, 0.015, 0.024), depth);
+    // 水面法线：用两层噪声当波纹，才有反光碎光，不是一块死水
+    float r1 = fbm3(n * 85.0);
+    float r2 = fbm3(n * 85.0 + vec2(37.0, 11.0));
+    vec3 wnrm = normalize(vec3((r1 - 0.5) * 0.45, (r2 - 0.5) * 0.45, 1.0));
+    float spec = pow(max(dot(wnrm, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 90.0);
+    col += spec * 0.42;
+    col += (r1 - 0.5) * 0.02;
+    float foam = 1.0 - smoothstep(0.0, 0.0016, -h);
+    col = mix(col, vec3(0.42, 0.48, 0.50), foam * 0.55);
+  } else {
+    // ---- 陆 ----
+    float t = smoothstep(0.0, 0.30, h);
+    float zone = fbm3(n * 2.2 + vec2(61.0, 29.0));
+    vec3 low = mix(vec3(0.125, 0.155, 0.160), vec3(0.155, 0.170, 0.172), zone);
+    vec3 hi = mix(vec3(0.235, 0.255, 0.275), vec3(0.205, 0.245, 0.285), zone);
+    col = mix(low, hi, t);
+    // 暗红矿脉
+    float vein = fbm3(n * 3.0 + vec2(13.0, 9.0));
+    col = mix(col, vec3(0.26, 0.10, 0.09), smoothstep(0.60, 0.78, vein) * 0.30);
+    // 盐壳 / 火山灰
+    float ash = smoothstep(0.66, 0.90, fbm3(n * 5.2 + vec2(21.0, 3.0))) * smoothstep(0.10, 0.30, h);
+    col = mix(col, vec3(0.40, 0.44, 0.46), ash * 0.30);
+    // 光照：环境 + 定向 + 陡坡岩石颗粒
+    float diff = 0.22 + 1.02 * sh;
+    float rough = fbm3(n * 170.0) - 0.5;
+    diff *= 1.0 + rough * 0.45 * slope;
+    col *= diff;
+    // 天光：受光的高处偏冷白
+    col += vec3(0.09, 0.11, 0.13) * pow(sh, 5.0) * (0.25 + 0.75 * t);
+    // 陡坡擦亮
+    col += vec3(0.55, 0.60, 0.64) * pow(max(dot(nrm, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 22.0) * slope * 0.35;
+    // 贴岸崖影
+    col *= 1.0 - (1.0 - smoothstep(0.0, 0.012, h)) * 0.40;
+  }
+
+  // 等高线：直接拿高程取等值线，跟山体阴影天然对齐；用 fwidth 做抗锯齿，细而不断
+  float ci = h * 17.0;
+  float band = abs(fract(ci) - 0.5) * 2.0;
+  // 抗锯齿宽度：等高线密度 × 每像素坡度，等价于 fwidth(ci)，但 WebGL1 里不用扩展
+  float aa = 17.0 * length(vec2(hx, hy)) * 0.9 + 0.002;
+  float line = 1.0 - smoothstep(0.08, 0.08 + aa, band);
+  float landMask = smoothstep(-0.004, 0.004, h);
+  // 每 5 根加深一根，读起来有主次
+  float major = 1.0 - smoothstep(0.02, 0.02 + aa, abs(fract(ci * 0.2) - 0.5) * 2.0);
+  col += vec3(0.30, 0.35, 0.38) * line * landMask * (0.085 + 0.13 * major);
+
+  // 经纬网：极淡，只在深色处露头
+  vec2 gr = abs(fract(n * 6.0) - 0.5) * 2.0;
+  float gl2 = 1.0 - smoothstep(0.0, 0.01, min(gr.x, gr.y));
+  col += vec3(0.35, 0.42, 0.48) * gl2 * 0.045;
+
+
+  // 暗角
+  float vig = smoothstep(1.30, 0.32, length((uv - 0.5) * vec2(1.12, 1.0)));
+  col *= mix(0.52, 1.0, vig);
+  // 颗粒
+  col += (hash(gl_FragCoord.xy) - 0.5) * 0.014;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+  function initTerrain() {
+    const cv = $('#terrain');
+    const gl = cv.getContext('webgl', { antialias: false, preserveDrawingBuffer: true, alpha: false });
+    if (!gl) return;                        // 没 WebGL 就留黑底，界面照常能用
+
+    const sh = (type, src) => {
+      const o = gl.createShader(type);
+      gl.shaderSource(o, src);
+      gl.compileShader(o);
+      if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) {
+        console.error('[terrain] 着色器编译失败', gl.getShaderInfoLog(o));
+        return null;
+      }
+      return o;
+    };
+    const vs = sh(gl.VERTEX_SHADER, VERT), fs = sh(gl.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) return;
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.error('[terrain] 着色器链接失败', gl.getProgramInfoLog(prog));
+      return;
+    }
+    gl.useProgram(prog);
+
+    // 全屏三角
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'a');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    const uRes = gl.getUniformLocation(prog, 'uRes');
+    const uAR = gl.getUniformLocation(prog, 'uAR');
+    const uExag = gl.getUniformLocation(prog, 'uExag');
+
+    // 渲染分辨率封顶：地形是一次性算的，1280 宽够用，再大只是白烧 GPU
+    function draw() {
+      const w = Math.min(1280, Math.max(900, innerWidth));
+      const h = Math.round((w * innerHeight) / innerWidth);
+      if (cv.width !== w || cv.height !== h) {
+        cv.width = w; cv.height = h;
+        gl.viewport(0, 0, w, h);
+      }
+      gl.uniform2f(uRes, w, h);
+      gl.uniform1f(uAR, w / h);
+      gl.uniform1f(uExag, 300.0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      cv.classList.add('on');
+    }
+
+    let timer = 0;
+    addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(draw, 180); });
+    draw();
+  }
+
+  // ---------- 底部罗盘刻度 ----------
+  function renderRose() {
+    const cv = $('#rose');
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const w = cv.clientWidth, h = cv.clientHeight;
+    cv.width = w * dpr; cv.height = h * dpr;
+    const g = cv.getContext('2d');
+    g.scale(dpr, dpr);
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(233,238,244,0.18)';
+    g.fillStyle = 'rgba(139,152,165,0.75)';
+    g.font = '9px "IBM Plex Mono", Consolas, monospace';
+    g.textAlign = 'center';
+    const step = 26;
+    for (let x = 0; x <= w; x += step) {
+      const deg = Math.round(((x / step) * 7.5) % 360);
+      const major = deg % 45 === 0;
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, major ? 12 : 7);
+      g.stroke();
+      if (major) {
+        const names = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+        g.fillText(names[deg] || String(deg).padStart(3, '0'), x, 26);
+      }
+    }
+  }
+
+  addEventListener('resize', renderRose);
+  renderRose();
+  // 底图是 GPU 一次性渲染的；先让面板出来，再算图，避免白屏一瞬
+  requestAnimationFrame(() => setTimeout(initTerrain, 30));
+})();
+</script>
+</body>
+</html>

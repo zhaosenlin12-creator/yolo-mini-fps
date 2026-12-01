@@ -24,7 +24,7 @@ export const SETTING_DEFS = {
   fullscreen: { label: '全屏', options: [['on', '开'], ['off', '关']], def: 'on' },
   quality: { label: '画质', options: [['low', '低'], ['medium', '中'], ['high', '高'], ['ultra', '超高']], def: 'high' },
   brightness: { label: '画面亮度', min: 0.7, max: 1.8, step: 0.05, def: 1 },
-  timeOfDay: { label: '时段', options: [['afternoon', '下午'], ['day', '白天'], ['night', '夜晚']], def: 'afternoon' },
+  timeOfDay: { label: '时段', options: [['afternoon', '下午'], ['day', '白天'], ['storm', '暴雨'], ['night', '夜晚']], def: 'afternoon' },
   motion: { label: '动态效果', options: [['full', '完整'], ['reduced', '减弱']], def: prefersReduced ? 'reduced' : 'full' },
   volume: { label: '音量', min: 0, max: 1, step: 0.01, def: 0.8 },
   knifeSkin: { label: '爪刀涂装', options: [['steel', '钢色'], ['emerald', '绿宝石']], def: 'emerald' },

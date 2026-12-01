@@ -1,0 +1,59 @@
+{
+  "name": "dock-zero-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "零号码头 DOCK ZERO 桌面版：Electron 外壳，打包成 Windows 安装包和免安装绿色版",
+  "main": "main.js",
+  "author": "AI 四小只",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "cn.codebn.dockzero",
+    "productName": "零号码头 DOCK ZERO",
+    "copyright": "Copyright © 2026 乐启享 · 零号码头",
+    "directories": {
+      "output": "../release/desktop",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist-local",
+        "to": "dist"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "零号码头 DOCK ZERO",
+      "installerLanguages": [
+        "zh_CN"
+      ],
+      "artifactName": "DockZero-Setup-${version}.exe",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "DockZero-${version}-portable.exe"
+    }
+  }
+}

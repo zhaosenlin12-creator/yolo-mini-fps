@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "零号码头 DOCK ZERO",
+  "short_name": "零号码头",
+  "description": "浏览器里的第一人称射击学习项目：一张码头地图、三个时段、五个区块的肃清循环。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#070b12",
+  "theme_color": "#0b1420",
+  "categories": ["games", "education"],
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

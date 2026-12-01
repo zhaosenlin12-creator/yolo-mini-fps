@@ -5,10 +5,13 @@ body {
   margin: 0;
   overflow: hidden;
   background: var(--background);
+  /* 手机上往下拉会触发刷新、到底了还会回弹，玩的时候这两个动作都在误触范围内 */
+  overscroll-behavior: none;
 }
 
 #view {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }

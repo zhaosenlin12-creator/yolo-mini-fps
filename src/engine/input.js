@@ -24,9 +24,13 @@ export class Input {
     this.released = new Set();
     this.dx = 0;
     this.dy = 0;
+    // 触屏摇杆的连续量：-1..1，推多少给多少。键盘只给 ±1，两者在 player.update 里相加
+    this.stickX = 0;
+    this.stickY = 0;
     this.wheel = 0;
     this.locked = false;
     this.fake = false; // 调试/自动化：不需要指针锁定也接受注入的输入
+    this.touch = false; // 触屏：浏览器没有指针锁定，输入由 touch.js 的触屏面板直接写进来
     this.wantFullscreen = false; // 设置里的「全屏」：开始、继续时进全屏。F11 也改它
     this.onFullscreenWant = null;
     this.onLockChange = null;
@@ -87,7 +91,13 @@ export class Input {
     window.addEventListener('blur', () => this.keys.clear());
   }
 
-  get active() { return this.locked || this.fake; }
+  get active() { return this.locked || this.fake || this.touch; }
+
+  // 触屏划屏：像素位移走鼠标 movementX/Y 同一条通道，由 player.update 按灵敏度换算成转角
+  look(dx, dy) {
+    this.dx += dx;
+    this.dy += dy;
+  }
 
   // F11：由页面自己进全屏。浏览器自带的 F11 全屏锁不了键盘
   async toggleFullscreen() {

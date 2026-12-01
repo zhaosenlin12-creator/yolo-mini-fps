@@ -87,6 +87,7 @@ export const worldMethods = {
     this._reap(now);
     for (const h of this.loops) if (h.live) this._loopSpace(h);
     this._lampTick();
+    this._updateMusic(); // 被换层间隔挡下的那次请求，到这里补上
     if (!this.ambient || this._worldPaused) return;
     const rain = this.rain ?? 1, indoor = this._indoorNow(now);
     if (now >= this._nextDrip) {

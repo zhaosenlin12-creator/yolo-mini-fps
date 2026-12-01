@@ -7,6 +7,97 @@ const PITCH = 0.276, DEPTH = 0.036;
 // 虚构的航运公司名
 const LINES = ['KESTREL', 'NORVIK', 'ARGOSEA', 'TIDELINE', 'OSTRAL', 'HALDEN'];
 
+// 彩蛋：东门南侧那只红箱朝北的端面贴一张 B 站海报。改账号只改这两行
+const BILI = { name: '坐着鼠鼠环游世界', uid: '3632311960603229' };
+const CN_FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+
+// 海报（画进标签图集，和箱子上的喷字共用同一张图、同一个材质，不多一次绘制调用）
+// 画布比例要和贴上去的板子一致：1.86 × 1.74 米
+function biliPoster(atlas) {
+  return atlas.cached('poster|bili', 1120, 1048, (c, w, h) => {
+    const pink = '#fb7299', blue = '#00a1d6';
+    // 纸张：暖白略带渐变，像贴久了的喷绘
+    const g = c.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#f6f0e3');
+    g.addColorStop(1, '#e0dac9');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    // B 站小电视：粉色方脑袋 + 两根天线 + 两只眼睛 + 笑
+    const L = 148, lx = 52, ly = 66;
+    c.save();
+    c.strokeStyle = pink;
+    c.lineWidth = 10;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(lx + L * 0.26, ly + L * 0.16); c.lineTo(lx + L * 0.08, ly - 30);
+    c.moveTo(lx + L * 0.74, ly + L * 0.16); c.lineTo(lx + L * 0.92, ly - 30);
+    c.stroke();
+    c.fillStyle = pink;
+    c.beginPath();
+    c.roundRect(lx, ly, L, L, 32);
+    c.fill();
+    c.fillStyle = '#fff6f8';
+    for (const x of [0.3, 0.7]) {
+      c.beginPath();
+      c.roundRect(lx + L * x - 12, ly + L * 0.32, 24, 32, 12);
+      c.fill();
+    }
+    c.strokeStyle = '#fff6f8';
+    c.lineWidth = 8;
+    c.beginPath();
+    c.arc(lx + L / 2, ly + L * 0.52, L * 0.2, 0.2 * Math.PI, 0.8 * Math.PI);
+    c.stroke();
+    c.restore();
+    // 右上角的站名
+    c.textAlign = 'right';
+    c.textBaseline = 'alphabetic';
+    c.fillStyle = pink;
+    c.font = `700 46px ${STENCIL_FONT}`;
+    c.fillText('BILIBILI', w - 52, 108);
+    c.fillStyle = '#6b6b72';
+    c.font = `500 28px ${STENCIL_FONT}`;
+    c.fillText('UP 主 · 游戏实况', w - 52, 152);
+    // 主标题拆两行，远看也认得出
+    c.textAlign = 'left';
+    c.fillStyle = '#17181a';
+    c.font = `800 232px ${CN_FONT}`;
+    c.fillText('坐着鼠鼠', 52, 470, w - 104);
+    c.fillText('环游世界', 52, 712, w - 104);
+    // UID
+    c.fillStyle = blue;
+    c.fillRect(52, 776, 10, 58);
+    c.fillStyle = '#3b3c42';
+    c.font = `600 54px ${STENCIL_FONT}`;
+    c.fillText(`UID ${BILI.uid}`, 82, 826);
+    // 底部粉条：告诉人怎么找他
+    c.fillStyle = pink;
+    c.fillRect(0, h - 168, w, 168);
+    c.fillStyle = '#fffdfa';
+    c.font = `700 76px ${CN_FONT}`;
+    c.fillText('B站搜这个名字', 52, h - 62, w - 104);
+    // 两个上角的胶带
+    c.save();
+    c.globalAlpha = 0.45;
+    c.fillStyle = '#cfcabc';
+    for (const x of [-40, w - 120]) {
+      c.save();
+      c.translate(x + 70, 30);
+      c.rotate(x < 0 ? -0.22 : 0.22);
+      c.fillRect(-80, -20, 160, 40);
+      c.restore();
+    }
+    c.restore();
+    // 边缘脏一点，别太干净
+    c.save();
+    c.globalAlpha = 0.5;
+    c.strokeStyle = 'rgba(70,62,50,0.35)';
+    c.lineWidth = 8;
+    c.strokeRect(4, 4, w - 8, h - 8);
+    c.restore();
+    distress(c, w, h, mulberry32(913), 0.1);
+  });
+}
+
 function wordmark(atlas, line, dark, rand) {
   const name = LINES[line % LINES.length];
   return atlas.cached(`wm|${name}|${dark}`, 768, 150, (c, w, h) => {
@@ -67,7 +158,7 @@ function doorParts(mats, paint, doorW, doorH, lean = false) {
 // ctx: { batch, decals, mats, atlas, solid(matrix, lx, ly, lz, hx, hy, hz, surface) }
 // o.lean：门上小五金用直角盒（见 doorParts），整只箱子 8100 → 4300 个三角形
 export function addContainer(ctx, o) {
-  const { x, z, y = 0, yaw = 0, len = C20, color = 0x7d2a1e, open = false, seed = 1, wear = 0.45, line = 0, darkText = false } = o;
+  const { x, z, y = 0, yaw = 0, len = C20, color = 0x7d2a1e, open = false, seed = 1, wear = 0.45, line = 0, darkText = false, sign = false } = o;
   const rand = mulberry32(seed * 7919 + 13);
   const { batch, decals, mats, atlas } = ctx;
   const base = xf(x, y, z, 0, yaw, 0);
@@ -133,6 +224,16 @@ export function addContainer(ctx, o) {
   const doorFace = xf(-L / 2 - 0.03, 0.15, W / 2 + 0.02, 0, -Math.PI / 2 + swing[1], 0);
   sticker(decalQuad(0.86, 0.215, idRect), doorFace.clone().multiply(xf(-doorW + 0.12, doorH * 0.62, 0.027)));
   sticker(decalQuad(0.5, 0.44, weightsLabel(atlas, rand)), doorFace.clone().multiply(xf(-doorW + 0.3, doorH * 0.27, 0.027)));
+
+  // 彩蛋：门的对头（端板）上贴一张 B 站海报，正对着东门那个缺口。
+  // 别直接用波纹贴花：竖着的波谷会把字切成一条条，看着像栅栏。垫一块平板再贴，远看近看都整
+  if (sign) {
+    const pw = 1.86, ph = 1.74;
+    const endFace = xf(L / 2 - 0.05, 0.16, endW / 2, 0, Math.PI / 2, 0);
+    put(mats.black, box(pw + 0.08, ph + 0.08, 0.03), endFace.clone().multiply(xf(endW / 2, wallH / 2, 0.055)));
+    sticker(decalQuad(pw, ph, biliPoster(atlas)),
+      endFace.clone().multiply(xf((endW - pw) / 2, (wallH - ph) / 2, 0.072)));
+  }
 
   if (!open) {
     ctx.solid(base, 0, H / 2, 0, L / 2, H / 2, W / 2, 'metal');

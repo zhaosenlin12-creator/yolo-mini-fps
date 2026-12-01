@@ -1,0 +1,16 @@
+import puppeteer from 'puppeteer-core';
+const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const url = process.argv[2] || 'http://127.0.0.1:8300/ops/hound.html';
+const out = process.argv[3] || 'shots/hound-boot.png';
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist','--no-sandbox','--mute-audio'], defaultViewport: { width: 1280, height: 720 } });
+const page = await browser.newPage();
+const errs = [];
+page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 200)); });
+await page.goto(url, { waitUntil: 'load', timeout: 90000 });
+await new Promise((r) => setTimeout(r, 7000));
+await page.screenshot({ path: out });
+const title = await page.title();
+const texts = await page.evaluate(() => Array.from(document.querySelectorAll('body *')).filter((e) => e.children.length === 0 && e.textContent.trim()).slice(0, 14).map((e) => e.textContent.trim().slice(0, 60)));
+console.log(JSON.stringify({ title, texts, errs: errs.slice(0, 6) }, null, 2));
+await browser.close();

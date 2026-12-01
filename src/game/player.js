@@ -64,12 +64,14 @@ export class Player {
     this.health = 100;
     this.alive = true;
     this.invulnerable = false; // 调试用
+    this.regenScale = 1; // 回血速率倍率：行动难度会把它压到 0.45~0.6
     this.grounded = true;
     this.crouch = 0;
     this.crouchLatch = false; // C 切换出来的下蹲；Ctrl 是按住
     this.sprinting = false;
     this.sprintMode = 'toggle'; // 'toggle' 按一下 Shift 切换，'hold' 按住
     this.sprintLatch = false;
+    this.sprintAuto = false; // 触屏：摇杆推满时由 touch.js 每帧写，不必再点冲刺键
     this.sprintBlock = false; // 武器要开火、开镜、检视，这一帧不许冲刺（weapons.js 每帧写）
     this.noFwdT = 0;
     this.jumpBuf = 0; // 跳跃键的缓冲：落地前一瞬间按下也算
@@ -138,7 +140,7 @@ export class Player {
     this.grounded = true;
     this.crouch = 0;
     this.deathT = 0;
-    this.sliding = this.dashing = this.crouchLatch = this.sprintLatch = this.sprintBlock = false;
+    this.sliding = this.dashing = this.crouchLatch = this.sprintLatch = this.sprintBlock = this.sprintAuto = false;
     this.slide = this.lean = this.leanX = this.dash = this.dashCool = this.hangT = this.jumpBuf = 0;
     this.land.x = this.land.v = this.landP.x = this.landP.v = 0;
     this.roll = this.rollS.x = this.rollS.v = this.rollD.x = this.rollD.v = 0;
@@ -196,7 +198,7 @@ export class Player {
     const regen = this.time - this.lastDamage > REGEN_DELAY && this.health < 100;
     if (regen && !this.regenning) this.onRegen?.(this.health);
     this.regenning = regen;
-    if (regen) this.health = Math.min(100, this.health + REGEN_RATE * dt);
+    if (regen) this.health = Math.min(100, this.health + REGEN_RATE * this.regenScale * dt);
 
     const active = inp.active;
     this.look.dx = active ? inp.dx : 0;
@@ -205,7 +207,9 @@ export class Player {
     this.yaw -= this.look.dx * sens;
     this.pitch = Math.max(-1.52, Math.min(1.52, this.pitch - this.look.dy * sens));
 
-    const f = active ? inp.axis('KeyS', 'KeyW') : 0, s = active ? inp.axis('KeyA', 'KeyD') : 0;
+    // 触屏摇杆给的是连续量：f/s 是键盘 ±1 与摇杆 -1..1 的和，推一半就走一半
+    const f = active ? Math.max(-1, Math.min(1, inp.axis('KeyS', 'KeyW') + inp.stickY)) : 0;
+    const s = active ? Math.max(-1, Math.min(1, inp.axis('KeyA', 'KeyD') + inp.stickX)) : 0;
     // 下蹲：C 切换，Ctrl 按住。Ctrl+W 只有全屏锁了键盘才不会关掉页面（见 input.js）
     const crouchHold = active && (inp.down('ControlLeft') || inp.down('ControlRight'));
     const crouchHit = active && (inp.pressed('KeyC') || inp.pressed('ControlLeft') || inp.pressed('ControlRight'));
@@ -236,6 +240,7 @@ export class Player {
       wantSprint = this.sprintLatch;
     }
     // 想跑就先站起来
+    if (this.sprintAuto && f > 0) wantSprint = true; // 触屏：摇杆推满就自动跑，两种冲刺模式都认
     if (wantSprint && f > 0) this.crouchLatch = false;
     const wantCrouch = crouchHold || this.crouchLatch;
     const wasSliding = this.sliding;
@@ -277,6 +282,8 @@ export class Player {
     if (wl > 1e-5) { wx /= wl; wz /= wl; }
     let wish = this.sprinting ? SPRINT : WALK;
     wish = wish * (1 - this.crouch) + CROUCH_SPEED * this.crouch;
+    // 推杆幅度当速度系数：摇杆推到一半只走一半，键盘的 ±1 不受影响（hypot 为 1 或 1.414，min 后都是 1）
+    wish *= Math.min(1, Math.hypot(f, s));
     wish *= this.speedScale * (1 - (1 - ADS_SPEED) * this.ads);
     if (wl < 1e-5) wish = 0;
 
@@ -336,6 +343,22 @@ export class Player {
     this.roll = this.rollS.x + this.rollD.x;
     this.leanX = this.leanOffset(cy, sy);
     this.apply(dt);
+  }
+
+  // 触屏的滑铲键：一脚滑出去，不必先按冲刺再按蹲。
+  // 站着不动硬滑没有惯性，返回 false 让调用方退回下蹲，按键不至于看起来没反应
+  trySlide() {
+    const v = this.velocity;
+    if (!this.grounded || this.sliding || this.dashing || this.slideCool > 0) return false;
+    const sp = Math.hypot(v.x, v.z);
+    if (sp < 1.6) return false;
+    const k = Math.max(sp, SLIDE_SPEED) / sp;
+    v.x *= k; v.z *= k;
+    this.sliding = true;
+    this.slideT = 0;
+    this.crouchLatch = false;
+    this.onSlide?.(this.surface);
+    return true;
   }
 
   // 起跳：水平速度从走到冲刺之间，跳得从 JUMP 到 JUMP_RUN

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { seg } from '../engine/bootmark.js';
+import { compileScene } from '../engine/precompile.js';
 
 // 程序化贴图：所有表面细节都在 GPU 上用可平铺噪声算出来，不加载任何外部图片。
 // 配方是一段 GLSL，实现 `Surf surface(vec2 uv)`（PBR 三件套）或 `vec4 pixel(vec2 uv)`（单张）。
@@ -86,12 +88,30 @@ varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 const mains = {
-  albedo: `void main() { Surf s = surface(vUv); gl_FragColor = vec4(s.albedo, s.alpha); }`,
-  orm: `void main() { Surf s = surface(vUv); gl_FragColor = vec4(s.ao, s.rough, s.metal, 1.0); }`,
-  normal: `uniform vec2 uTexel; uniform float uStrength;
+  // 一个 surface() 配方，一份程序，三份输出：
+  //   uOut = 0 反照率（sRGB 靶）  1 ORM（线性靶）  2 高度（fp32 靶）
+  // surface() 只求一次，三个分支共用。
+  // 从前一个配方要编三份程序（反照率、ORM、法线各一份），法线那份还把 surface() 抄了四遍。
+  // 启动最慢的一步是驱动编 GLSL，程序份数比每份程序少几行要紧得多：一份程序只编一次配方。
+  pbr: `uniform int uOut;
 void main() {
-  float hx = surface(vUv + vec2(uTexel.x, 0.0)).height - surface(vUv - vec2(uTexel.x, 0.0)).height;
-  float hy = surface(vUv + vec2(0.0, uTexel.y)).height - surface(vUv - vec2(0.0, uTexel.y)).height;
+  Surf s = surface(vUv);
+  if (uOut == 0) gl_FragColor = vec4(s.albedo, s.alpha);
+  else if (uOut == 1) gl_FragColor = vec4(s.ao, s.rough, s.metal, 1.0);
+  else gl_FragColor = vec4(s.height, 0.0, 0.0, 1.0);
+}`,
+  // 只要高度（法线贴图用）
+  height: `void main() { gl_FragColor = vec4(surface(vUv).height, 0.0, 0.0, 1.0); }`,
+  // 法线：不再重算 surface()，改成从高度图做中心差分。
+  // 高度图存的是 fp32 的 surface().height，采样点正好落在相邻纹素的中心，
+  // 拿到的就是原来那四次 surface() 调用算出来的同一个数，结果逐位一样。
+  // 源码所有配方都一样，three 的程序缓存会把它们并成一个程序，只编一次。
+  normal: `uniform sampler2D tHeight;
+uniform vec2 uTexel;
+uniform float uStrength;
+void main() {
+  float hx = texture2D(tHeight, vUv + vec2(uTexel.x, 0.0)).r - texture2D(tHeight, vUv - vec2(uTexel.x, 0.0)).r;
+  float hy = texture2D(tHeight, vUv + vec2(0.0, uTexel.y)).r - texture2D(tHeight, vUv - vec2(0.0, uTexel.y)).r;
   vec3 n = normalize(vec3(-hx * uStrength / (2.0 * uTexel.x), -hy * uStrength / (2.0 * uTexel.y), 1.0));
   gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
 }`,
@@ -103,58 +123,214 @@ export class TexGen {
     this.renderer = renderer;
     this.quad = new FullScreenQuad();
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
+    // 攒着烘的批次。非空时 run() 只建靶子和材质，flush() 时统一链接、逐张烘
+    this.queue = null;
+    this.batching = false;
+    this.linkTarget = null;
+    // 每批的链接耗时和烘图耗时：链接是等驱动，烘图是 GPU 干活的，分开看才知道慢在哪
+    this.stats = { batches: [] };
+    // 法线贴图程序：源码跟配方无关，所有配方共用一份（three 的程序缓存按源码合并，只编一次）
+    this.normalMat = null;
   }
 
-  run(code, main, { width, height, srgb = false, seed = 1, uniforms = {}, repeat = true, aniso = 8, mips = true }) {
+  // 开启批次：这段时间里生成的贴图先攒着
+  begin() { this.batching = true; this.queue = []; }
+
+  // 收摊：之后生成的贴图恢复「建一张烘一张」
+  end() { this.batching = false; this.queue = null; }
+
+  // 渲染靶子。float: true 是 fp32 单通道（高度图：要 fp32 才留得住中心差分的那点高度差）
+  makeRT(width, height, { srgb = false, float = false, repeat = true, aniso = 8, mips = true } = {}) {
     const rt = new THREE.WebGLRenderTarget(width, height, {
       depthBuffer: false,
       generateMipmaps: mips,
-      minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
+      // fp32 靶子不能线性过滤（WebGL2 里 R32F 要 OES_texture_float_linear 才行）：
+      // 法线贴图是照着纹素中心采样的，最近邻取到的就是那个纹素，一样准
+      minFilter: float ? THREE.NearestFilter : (mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter),
+      magFilter: float ? THREE.NearestFilter : THREE.LinearFilter,
       wrapS: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping,
       wrapT: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping,
       colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace,
       anisotropy: Math.min(aniso, this.maxAniso),
+      type: float ? THREE.FloatType : THREE.UnsignedByteType,
+      format: float ? THREE.RedFormat : THREE.RGBAFormat,
     });
-    const material = new THREE.ShaderMaterial({
+    rt.texture.userData.rt = rt;
+    return rt;
+  }
+
+  // 配方着色器。配方体（code）拼在噪声库后面，整段只出现一次
+  makeMat(code, main, { width, height, seed = 1, uniforms = {} } = {}) {
+    return new THREE.ShaderMaterial({
       vertexShader: vert,
       fragmentShader: `${noiseLib}\nvarying vec2 vUv;\n${code}\n${main}`,
       uniforms: {
         uSeed: { value: seed },
         uTexel: { value: new THREE.Vector2(1 / width, 1 / height) },
         uStrength: { value: 1 },
+        uOut: { value: 0 },
         ...uniforms,
       },
       depthTest: false,
       depthWrite: false,
     });
-    const prev = this.renderer.getRenderTarget();
-    this.quad.material = material;
-    this.renderer.setRenderTarget(rt);
-    this.quad.render(this.renderer);
-    this.renderer.setRenderTarget(prev);
-    material.dispose();
-    rt.texture.userData.rt = rt;
+  }
+
+  // 法线贴图程序：跟配方无关，所有配方共用
+  normalMaterial() {
+    if (!this.normalMat) {
+      this.normalMat = new THREE.ShaderMaterial({
+        vertexShader: vert,
+        fragmentShader: `varying vec2 vUv;\n${mains.normal}`,
+        uniforms: {
+          tHeight: { value: null },
+          uTexel: { value: new THREE.Vector2() },
+          uStrength: { value: 1 },
+        },
+        depthTest: false,
+        depthWrite: false,
+      });
+    }
+    return this.normalMat;
+  }
+
+  // 单张贴图：配方实现 vec4 pixel(vec2 uv)
+  run(code, main, { width, height, srgb = false, seed = 1, uniforms = {}, repeat = true, aniso = 8, mips = true, tag = this.tag ?? '' }) {
+    const rt = this.makeRT(width, height, { srgb, repeat, aniso, mips });
+    const material = this.makeMat(code, main, { width, height, seed, uniforms });
+    const task = { steps: [{ mat: material, rt }], own: [material], tag };
+    if (this.batching) { this.queue.push(task); return rt.texture; }
+    this.draw(task);
     return rt.texture;
+  }
+
+  // 烘一个任务：按 steps 顺序把程序渲进各个靶子，渲完释放自己的材质和临时靶子
+  draw(task) {
+    const prev = this.renderer.getRenderTarget();
+    for (const step of task.steps) {
+      const u = step.mat.uniforms;
+      if (step.out !== undefined && u.uOut) u.uOut.value = step.out;
+      if (step.height && u.tHeight) u.tHeight.value = step.height;
+      if (step.texel && u.uTexel) u.uTexel.value.set(step.texel[0], step.texel[1]);
+      if (step.strength !== undefined && u.uStrength) u.uStrength.value = step.strength;
+      this.quad.material = step.mat;
+      this.renderer.setRenderTarget(step.rt);
+      this.quad.render(this.renderer);
+    }
+    this.renderer.setRenderTarget(prev);
+    // 材质释放（程序留在 three 的缓存里）；共用程序不能释放，所以只放自己那份
+    for (const m of task.own) m.dispose();
+    for (const rt of task.dispose ?? []) rt.dispose();
+  }
+
+  // 把攒下的贴图一次链接完再烘。
+  // three 的 getProgramParameter(ACTIVE_UNIFORMS) 会强制等驱动把程序链接完，所以「编一个用一个」
+  // 完全是串行的：一个配方一份程序，六十来份程序就串成六十来秒。
+  // compileAsync 走 KHR_parallel_shader_compile：先把所有程序的链接请求一起发出去，驱动那边并行编，
+  // 主线程只等结果。实测同样这批程序，串行 4.1 秒、并行 1.3 秒。
+  async flush(onStep) {
+    const tasks = this.queue;
+    this.queue = [];
+    if (!tasks || !tasks.length) return;
+    const t0 = performance.now();
+    await this.link(tasks);
+    const t1 = performance.now();
+    let slow = 0, slowTag = '';
+    for (let i = 0; i < tasks.length; i++) {
+      const t0 = performance.now();
+      this.draw(tasks[i]);
+      const dt = performance.now() - t0;
+      if (dt > slow) { slow = dt; slowTag = tasks[i].tag || ''; }
+      onStep?.(i + 1, tasks.length, tasks[i]);
+    }
+    const t2 = performance.now();
+    this.stats.batches.push({ n: tasks.length, link: Math.round(t1 - t0), bake: Math.round(t2 - t1) });
+    seg('texgen:flush');
+    if (slow > 200) console.info(`[texgen] 最慢的一张 ${slowTag} ${Math.round(slow)} 毫秒`);
+  }
+
+  // 先把所有程序的链接请求一起发出去
+  async link(tasks) {
+    const scene = new THREE.Scene();
+    const cam = new THREE.Camera();
+    // 几何体用真的那张全屏三角形，编译时的程序参数才和运行时一致
+    const geo = this.quad._mesh?.geometry ?? new THREE.PlaneGeometry(2, 2);
+    // 同一个材质只挂一个网格：three 按材质去重，共用的法线程序自然只编一次
+    const seen = new Set();
+    for (const t of tasks) {
+      for (const step of t.steps) {
+        if (seen.has(step.mat)) continue;
+        seen.add(step.mat);
+        const mesh = new THREE.Mesh(geo, step.mat);
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+      }
+    }
+    // 烘贴图是渲进渲染靶子的，输出色彩空间是线性的。编译时也要绑着靶子：
+    // 不绑就按「渲到画布」（sRGB）编，编出来的那套运行时一行都用不上。
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.linkTarget ??= new THREE.WebGLRenderTarget(4, 4));
+    try {
+      await compileScene(this.renderer, scene, cam);
+    } finally {
+      this.renderer.setRenderTarget(prev);
+    }
   }
 
   // 生成出来的贴图不再用时，连同它的渲染目标一起释放
   free(texture) { texture?.userData.rt?.dispose(); }
 
   // PBR 三件套：map(sRGB，a = alpha)、normalMap、ormMap(r = ao，g = 粗糙度，b = 金属度)
+  // 一份配方一份程序：同一个程序渲三遍（反照率 / ORM / 高度），法线再从高度图求出来
   pbr(code, opts = {}) {
     const { normal = 0.01, seed = 1, orm = true, uniforms } = opts, { width, height } = this.dims(opts);
-    const o = { width, height, seed, uniforms, aniso: opts.aniso };
-    const map = this.run(code, mains.albedo, { ...o, srgb: true });
-    const normalMap = this.run(code, mains.normal, { ...o, uniforms: { ...uniforms, uStrength: { value: normal } } });
-    const ormMap = orm ? this.run(code, mains.orm, o) : null;
-    return { map, normalMap, ormMap };
+    const aniso = opts.aniso ?? 8;
+    const mapRT = this.makeRT(width, height, { srgb: true, aniso });
+    const ormRT = orm ? this.makeRT(width, height, { aniso }) : null;
+    const heightRT = this.makeRT(width, height, { float: true, mips: false, aniso: 1 });
+    const normalRT = this.makeRT(width, height, { aniso });
+    const mat = this.makeMat(code, mains.pbr, { width, height, seed, uniforms });
+    const task = {
+      steps: [
+        { mat, rt: mapRT, out: 0 },
+        ...(ormRT ? [{ mat, rt: ormRT, out: 1 }] : []),
+        { mat, rt: heightRT, out: 2 },
+        {
+          mat: this.normalMaterial(), rt: normalRT,
+          height: heightRT.texture, texel: [1 / width, 1 / height], strength: normal,
+        },
+      ],
+      own: [mat],
+      dispose: [heightRT],
+      tag: opts.tag ?? this.tag ?? '',
+    };
+    if (this.batching) this.queue.push(task);
+    else this.draw(task);
+    return { map: mapRT.texture, normalMap: normalRT.texture, ormMap: ormRT ? ormRT.texture : null };
   }
 
   // 只要法线（高度来自 surface().height）
   normal(code, opts = {}) {
     const { normal = 0.01, seed = 1, uniforms } = opts, { width, height } = this.dims(opts);
-    return this.run(code, mains.normal, { width, height, seed, aniso: opts.aniso, uniforms: { ...uniforms, uStrength: { value: normal } } });
+    const aniso = opts.aniso ?? 8;
+    const heightRT = this.makeRT(width, height, { float: true, mips: false, aniso: 1 });
+    const normalRT = this.makeRT(width, height, { aniso });
+    const mat = this.makeMat(code, mains.height, { width, height, seed, uniforms });
+    const task = {
+      steps: [
+        { mat, rt: heightRT },
+        {
+          mat: this.normalMaterial(), rt: normalRT,
+          height: heightRT.texture, texel: [1 / width, 1 / height], strength: normal,
+        },
+      ],
+      own: [mat],
+      dispose: [heightRT],
+      tag: opts.tag ?? this.tag ?? '',
+    };
+    if (this.batching) this.queue.push(task);
+    else this.draw(task);
+    return normalRT.texture;
   }
 
   // 单张贴图：配方实现 vec4 pixel(vec2 uv)

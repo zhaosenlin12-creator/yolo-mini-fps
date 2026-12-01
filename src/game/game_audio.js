@@ -63,4 +63,25 @@ export function updateAudio(game, dt, low) {
     game.indoorKind = hall ? 'hall' : 'room';
   }
   audio.setIndoor?.(game.state === 'menu' ? 0 : game.indoor, game.indoorKind);
+  music(game, dt, low, playing);
+}
+
+// 配乐选层。热度每秒退 0.3，约三秒不响就落回探索层；层名对应的曲子见 audio/music.js。
+// 顺序有意义：低血压过一切，撤离和菜单各有固定层，暂停和阵亡保持当前层不动（阵亡时 setMuffle 已经把音乐闷掉）
+function music(game, dt, low, playing) {
+  const { audio, player } = game, st = game.state;
+  const heat = (game.musicHeat = Math.max(0, game.musicHeat - dt * 0.3));
+  let track = null;
+  if (st === 'menu') track = 'menu';
+  else if (st === 'extract') track = 'extract';
+  else if (playing) {
+    const speed = Math.hypot(player.velocity.x, player.velocity.z);
+    if (low > 0.25) track = 'critical';
+    else if (heat > 0.55) track = 'combatHigh';
+    else if (heat > 0.15) track = 'combat';
+    else if (game.indoor > 0.5) track = 'indoor';
+    else if (speed > 5.2) track = 'run';
+    else track = 'explore';
+  }
+  if (track) audio.setMusic?.(track);
 }

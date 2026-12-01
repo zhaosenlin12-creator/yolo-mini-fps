@@ -36,8 +36,9 @@ export function createBus(ctx, res, raw) {
   // amb：室外的环境声（声底和远处的偶发事件）；roof：只有室内听得到的屋面雨点；tone：只有室内才有的房间底噪；
   // reverb：普通音的混响发送；far：见文件开头
   // ambDuck 是低血量时环境声让位的那一档（setMuffle 跟着推），ambPump 是每下心跳把环境声按下去一点
+  // music 是配乐，见 music.js：它不走 world 闸门（菜单和暂停里也要响），但过 muffle，负伤时一起闷掉
   const bus = {
-    sfx: gain(), ui: gain(), amb: gain(), roof: gain(0), tone: gain(0), reverb: gain(), far: gain(), master: gain(), world: gain(),
+    sfx: gain(), ui: gain(), amb: gain(), roof: gain(0), tone: gain(0), reverb: gain(), far: gain(), master: gain(), world: gain(), music: gain(),
     muffle: filter('lowpass', 20000, 0.5), env: filter('lowpass', 20000, -3), envLevel: gain(), ambOut: gain(AMB_GAIN),
     ambDuck: gain(), ambPump: gain(),
     yardIn: gain(), roomIn: gain(0), hallIn: gain(0), farLP: filter('lowpass', 20000, -3), farLevel: gain(),
@@ -55,11 +56,12 @@ export function createBus(ctx, res, raw) {
   bus.ambOut.connect(bus.ambDuck).connect(bus.ambPump);
   bus.master.connect(ctx.destination);
   if (raw) {
-    for (const n of [bus.sfx, bus.ui, bus.ambPump, wet]) n.connect(bus.master);
+    for (const n of [bus.sfx, bus.ui, bus.ambPump, wet, bus.music]) n.connect(bus.master);
     return bus;
   }
   for (const n of [bus.sfx, bus.ambPump, wet]) n.connect(bus.world);
   bus.world.connect(bus.muffle);
+  bus.music.connect(bus.muffle);
   const comp = ctx.createDynamicsCompressor();
   // 压得轻、起音慢：它只管连发和爆炸叠在一起时的整体响度。压缩器自带 6 ms 预读，
   // 起音一快就会把枪声的爆裂压扁，所以瞬态留给后面的软限幅

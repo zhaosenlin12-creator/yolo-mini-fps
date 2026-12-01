@@ -50,7 +50,7 @@ export class Weapons {
         this.player.pitch = Math.min(1.52, this.player.pitch + climb);
       },
     };
-    this.rifle = new Rifle(env);
+    this.rifle = new Rifle(env, o.primary);
     this.knife = new Knife(env);
     this.slots = { 1: this.rifle, 3: this.knife };
     for (const w of [this.rifle, this.knife]) {
@@ -96,7 +96,8 @@ export class Weapons {
     this.syncHud();
   }
 
-  resupply() { this.rifle.resupply(); }
+  // scale：行动难度里的补给系数（暴雨强攻只补七成）
+  resupply(scale = 1) { this.rifle.resupply(scale); }
 
   // 切枪。约定各武器实现（都可缺省）：unequip() 返回从当前姿态收到底要多久；
   // cancelUnequip(min) 从收到一半的位置直接举回来，途中至少沉到 min（0..1，收到底是 1）；

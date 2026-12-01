@@ -164,9 +164,17 @@ export class Sky {
     u.uCloud.value.copy(look.cloud);
   }
 
+  // 立方体贴图靶子。
+  // 试过把它标成 sRGB 冒充 XR 靶子来复用屏幕那套着色器（能少编一半程序），但 PMREM 走一趟
+  // 环境光会明显变暗，夜里的灯映不到金属上——画面亏得比省的半分钟多，还是老实编两套
+  cubeTarget(size) {
+    return new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
+  }
+
   // 只含天空的环境贴图（关卡建好前的环境光）
   bakeEnvironment(renderer, scene) {
-    const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+    const t0 = performance.now();
+    const cubeRT = this.cubeTarget(256);
     const cam = new THREE.CubeCamera(0.1, 100, cubeRT);
     const skyScene = new THREE.Scene();
     const dome = new THREE.Mesh(this.mesh.geometry, this.material);
@@ -175,15 +183,17 @@ export class Sky {
     this.capture(renderer, cam, skyScene);
     this.applyEnvironment(renderer, scene, cubeRT);
     cubeRT.dispose();
+    performance.measure('sky:env', { start: t0, end: performance.now() });
   }
 
   // 在关卡中心拍一张带灯光的反射探针，金属和水面才有灯可映
   // 启动时 main.js 的天空贴图烤在时段模块接上雨量之前：这里先把雨量对齐（游戏这时已按存档设好画质），
   // 变了就先补烤天空，免得第一帧 update 发现雨量变了又整套重烤一遍
   bakeProbe(renderer, scene, position, hide = []) {
+    const t0 = performance.now();
     if (this.syncRain()) this.bakeEnvironment(renderer, scene);
     this.probe = { position: position.clone(), hide };
-    const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+    const cubeRT = this.cubeTarget(256);
     const cam = new THREE.CubeCamera(0.2, 300, cubeRT);
     cam.position.copy(position);
     cam.layers.set(0);
@@ -191,8 +201,11 @@ export class Sky {
     hide.forEach((o) => { o.visible = false; });
     this.capture(renderer, cam, scene);
     hide.forEach((o, i) => { o.visible = vis[i]; });
+    const t1 = performance.now();
     this.applyEnvironment(renderer, scene, cubeRT);
     cubeRT.dispose();
+    performance.measure('sky:probe:capture', { start: t0, end: t1 });
+    performance.measure('sky:probe:pmrem', { start: t1, end: performance.now() });
   }
 
   // 换了时段之后重烤，步骤和启动时一样：先烤只有天空的环境贴图，再在它的照明下拍探针。

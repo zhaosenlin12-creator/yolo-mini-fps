@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>着色器编译基准</title>
+  <style>
+    body { background: #0b1219; color: #dfe6ec; font: 13px/1.6 "Microsoft YaHei", sans-serif; padding: 20px; }
+    table { border-collapse: collapse; margin: 8px 0 20px; }
+    td, th { border: 1px solid #24323f; padding: 4px 10px; text-align: right; }
+    th { background: #16212c; }
+    td:first-child, th:first-child { text-align: left; }
+    pre { background: #101a24; padding: 10px; border: 1px solid #24323f; }
+  </style>
+</head>
+<body>
+  <h1>着色器编译基准</h1>
+  <p>量化几个变量对「首次着色器编译」的影响：灯光数量、渲染目标色彩空间、程序个数。</p>
+  <div id="out">跑着呢…</div>
+  <script type="module" src="/dev/shader_bench.js"></script>
+</body>
+</html>

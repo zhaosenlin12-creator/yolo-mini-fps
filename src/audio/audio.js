@@ -1,11 +1,13 @@
 // 程序化音效引擎：全部用 WebAudio 合成，不加载任何音频文件。总线的接法见 bus.js，预渲染见 bake.js，
 // 遮挡见 occlusion.js，循环音见 audio_loops.js；雨、时段、湿度、灯具嗡声、暂停和环境事件的定时器在 audio_world.js（挂到同一个类上）。
+// 配乐见 music.js：同样是程序化合成，烤成循环 buffer 后交叉淡入换层。
 import { Builder, createResources, rnd } from './synth.js';
 import { createBus, setBusIndoor, muffleHz, INDOOR_TAU } from './bus.js';
 import { bake } from './bake.js';
 import { Occluder, occCut, occGain } from './occlusion.js';
 import { worldMethods } from './audio_world.js';
 import { loopMethods } from './audio_loops.js';
+import { musicMethods } from './music.js';
 import { SOUNDS, LOOPS, SURFACES, surfaceOf } from './table.js';
 
 export { SURFACES };
@@ -56,6 +58,7 @@ export class AudioEngine {
     this._paused = false;
     this._warned = new Set();
     this.initWorld();
+    this.initMusic();
   }
 
   // 必须在用户手势里调用。可以反复调：已经建好就只确保上下文在跑
@@ -92,6 +95,8 @@ export class AudioEngine {
     if (offline) return;
     this._timer = setInterval(() => this._tick(), 200);
     this.baked = bake(this).catch((err) => this._warn('bake', '预渲染失败，继续用实时合成', err));
+    // 配乐排在音效后面烤：开局先要枪声和脚步，配乐晚一两秒才听得出差别
+    setTimeout(() => this.startMusic(), 600);
   }
 
   setListener(pos, forward = FORWARD, up = UP) {
@@ -382,7 +387,7 @@ export class AudioEngine {
   }
 
 }
-Object.assign(AudioEngine.prototype, worldMethods, loopMethods);
+Object.assign(AudioEngine.prototype, worldMethods, loopMethods, musicMethods);
 
 // 低血量时环境声让出来的那一档：闷响 0.7（快死了）时约 -4.5 dB
 function ambDuck(muffle) {

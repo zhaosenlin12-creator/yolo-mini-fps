@@ -1,0 +1,458 @@
+{
+  "phone": {
+    "layout": {
+      "boxes": [
+        {
+          "k": "fire",
+          "w": 86,
+          "h": 86,
+          "l": 738,
+          "t": 242,
+          "r": 824,
+          "b": 328,
+          "inside": true
+        },
+        {
+          "k": "aim",
+          "w": 60,
+          "h": 60,
+          "l": 664,
+          "t": 296,
+          "r": 724,
+          "b": 356,
+          "inside": true
+        },
+        {
+          "k": "jump",
+          "w": 60,
+          "h": 60,
+          "l": 764,
+          "t": 166,
+          "r": 824,
+          "b": 226,
+          "inside": true
+        },
+        {
+          "k": "reload",
+          "w": 54,
+          "h": 54,
+          "l": 682,
+          "t": 210,
+          "r": 736,
+          "b": 264,
+          "inside": true
+        },
+        {
+          "k": "use",
+          "w": 44,
+          "h": 44,
+          "l": 274,
+          "t": 333,
+          "r": 318,
+          "b": 377,
+          "inside": true
+        },
+        {
+          "k": "swap",
+          "w": 44,
+          "h": 44,
+          "l": 324,
+          "t": 333,
+          "r": 368,
+          "b": 377,
+          "inside": true
+        },
+        {
+          "k": "smoke",
+          "w": 44,
+          "h": 44,
+          "l": 375,
+          "t": 333,
+          "r": 419,
+          "b": 377,
+          "inside": true
+        },
+        {
+          "k": "dash",
+          "w": 44,
+          "h": 44,
+          "l": 425,
+          "t": 333,
+          "r": 469,
+          "b": 377,
+          "inside": true
+        },
+        {
+          "k": "sprint",
+          "w": 44,
+          "h": 44,
+          "l": 476,
+          "t": 333,
+          "r": 520,
+          "b": 377,
+          "inside": true
+        },
+        {
+          "k": "crouch",
+          "w": 44,
+          "h": 44,
+          "l": 526,
+          "t": 333,
+          "r": 570,
+          "b": 377,
+          "inside": true
+        },
+        {
+          "k": "pause",
+          "w": 42,
+          "h": 42,
+          "l": 10,
+          "t": 10,
+          "r": 52,
+          "b": 52,
+          "inside": true
+        }
+      ],
+      "overlaps": [],
+      "allHittable": true,
+      "stickHidden": true
+    },
+    "stickOn": {
+      "on": true,
+      "x": 186,
+      "y": 273
+    },
+    "full": {
+      "x": 0,
+      "y": 1
+    },
+    "released": {
+      "x": 0,
+      "y": 0,
+      "off": true
+    },
+    "half": 0.43,
+    "lookLog": [
+      "look 156.0,0.0"
+    ],
+    "fireLog": [
+      "+Mouse0",
+      "look -104.0,-26.0",
+      "-Mouse0"
+    ],
+    "crouchLog": [
+      "+KeyC",
+      "-KeyC"
+    ],
+    "dashLog": [
+      "+KeyV",
+      "-KeyV"
+    ],
+    "menuHides": true,
+    "errs": []
+  },
+  "small": {
+    "layout": {
+      "boxes": [
+        {
+          "k": "fire",
+          "w": 86,
+          "h": 86,
+          "l": 561,
+          "t": 227,
+          "r": 647,
+          "b": 313,
+          "inside": true
+        },
+        {
+          "k": "aim",
+          "w": 60,
+          "h": 60,
+          "l": 487,
+          "t": 281,
+          "r": 547,
+          "b": 341,
+          "inside": true
+        },
+        {
+          "k": "jump",
+          "w": 60,
+          "h": 60,
+          "l": 587,
+          "t": 151,
+          "r": 647,
+          "b": 211,
+          "inside": true
+        },
+        {
+          "k": "reload",
+          "w": 54,
+          "h": 54,
+          "l": 505,
+          "t": 195,
+          "r": 559,
+          "b": 249,
+          "inside": true
+        },
+        {
+          "k": "use",
+          "w": 44,
+          "h": 44,
+          "l": 185,
+          "t": 318,
+          "r": 229,
+          "b": 362,
+          "inside": true
+        },
+        {
+          "k": "swap",
+          "w": 44,
+          "h": 44,
+          "l": 236,
+          "t": 318,
+          "r": 280,
+          "b": 362,
+          "inside": true
+        },
+        {
+          "k": "smoke",
+          "w": 44,
+          "h": 44,
+          "l": 286,
+          "t": 318,
+          "r": 330,
+          "b": 362,
+          "inside": true
+        },
+        {
+          "k": "dash",
+          "w": 44,
+          "h": 44,
+          "l": 337,
+          "t": 318,
+          "r": 381,
+          "b": 362,
+          "inside": true
+        },
+        {
+          "k": "sprint",
+          "w": 44,
+          "h": 44,
+          "l": 387,
+          "t": 318,
+          "r": 431,
+          "b": 362,
+          "inside": true
+        },
+        {
+          "k": "crouch",
+          "w": 44,
+          "h": 44,
+          "l": 438,
+          "t": 318,
+          "r": 482,
+          "b": 362,
+          "inside": true
+        },
+        {
+          "k": "pause",
+          "w": 42,
+          "h": 42,
+          "l": 10,
+          "t": 10,
+          "r": 52,
+          "b": 52,
+          "inside": true
+        }
+      ],
+      "overlaps": [],
+      "allHittable": true,
+      "stickHidden": true
+    },
+    "stickOn": {
+      "on": true,
+      "x": 147,
+      "y": 263
+    },
+    "full": {
+      "x": 0,
+      "y": 1
+    },
+    "released": {
+      "x": 0,
+      "y": 0,
+      "off": true
+    },
+    "half": 0.43,
+    "lookLog": [
+      "look 156.0,0.0"
+    ],
+    "fireLog": [
+      "+Mouse0",
+      "look -104.0,-26.0",
+      "-Mouse0"
+    ],
+    "crouchLog": [
+      "+KeyC",
+      "-KeyC"
+    ],
+    "dashLog": [
+      "+KeyV",
+      "-KeyV"
+    ],
+    "menuHides": true,
+    "errs": []
+  },
+  "tablet": {
+    "layout": {
+      "boxes": [
+        {
+          "k": "fire",
+          "w": 86,
+          "h": 86,
+          "l": 1174,
+          "t": 652,
+          "r": 1260,
+          "b": 738,
+          "inside": true
+        },
+        {
+          "k": "aim",
+          "w": 60,
+          "h": 60,
+          "l": 1100,
+          "t": 706,
+          "r": 1160,
+          "b": 766,
+          "inside": true
+        },
+        {
+          "k": "jump",
+          "w": 60,
+          "h": 60,
+          "l": 1200,
+          "t": 576,
+          "r": 1260,
+          "b": 636,
+          "inside": true
+        },
+        {
+          "k": "reload",
+          "w": 54,
+          "h": 54,
+          "l": 1118,
+          "t": 620,
+          "r": 1172,
+          "b": 674,
+          "inside": true
+        },
+        {
+          "k": "use",
+          "w": 44,
+          "h": 44,
+          "l": 492,
+          "t": 743,
+          "r": 536,
+          "b": 787,
+          "inside": true
+        },
+        {
+          "k": "swap",
+          "w": 44,
+          "h": 44,
+          "l": 542,
+          "t": 743,
+          "r": 586,
+          "b": 787,
+          "inside": true
+        },
+        {
+          "k": "smoke",
+          "w": 44,
+          "h": 44,
+          "l": 593,
+          "t": 743,
+          "r": 637,
+          "b": 787,
+          "inside": true
+        },
+        {
+          "k": "dash",
+          "w": 44,
+          "h": 44,
+          "l": 643,
+          "t": 743,
+          "r": 687,
+          "b": 787,
+          "inside": true
+        },
+        {
+          "k": "sprint",
+          "w": 44,
+          "h": 44,
+          "l": 694,
+          "t": 743,
+          "r": 738,
+          "b": 787,
+          "inside": true
+        },
+        {
+          "k": "crouch",
+          "w": 44,
+          "h": 44,
+          "l": 744,
+          "t": 743,
+          "r": 788,
+          "b": 787,
+          "inside": true
+        },
+        {
+          "k": "pause",
+          "w": 42,
+          "h": 42,
+          "l": 10,
+          "t": 10,
+          "r": 52,
+          "b": 52,
+          "inside": true
+        }
+      ],
+      "overlaps": [],
+      "allHittable": true,
+      "stickHidden": true
+    },
+    "stickOn": {
+      "on": true,
+      "x": 282,
+      "y": 560
+    },
+    "full": {
+      "x": 0,
+      "y": 1
+    },
+    "released": {
+      "x": 0,
+      "y": 0,
+      "off": true
+    },
+    "half": 0.43,
+    "lookLog": [
+      "look 156.0,0.0"
+    ],
+    "fireLog": [
+      "+Mouse0",
+      "look -104.0,-26.0",
+      "-Mouse0"
+    ],
+    "crouchLog": [
+      "+KeyC",
+      "-KeyC"
+    ],
+    "dashLog": [
+      "+KeyV",
+      "-KeyV"
+    ],
+    "menuHides": true,
+    "errs": []
+  }
+}

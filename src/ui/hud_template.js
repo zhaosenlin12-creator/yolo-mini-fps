@@ -4,7 +4,7 @@
 // 冲刺那一行的说明跟着设置变（hud.js 的 bindSettings），这里写的是默认的切换式
 const CONTROLS = [
   ['W A S D', '移动'], ['Shift', '切换冲刺'], ['C', '切换下蹲 / 滑铲'], ['Ctrl', '按住下蹲 / 滑铲'], ['空格', '跳'],
-  ['Q E', '左右探头'], ['V / 侧键', '喷气'], ['F11', '全屏'], ['F3', '帧率'], ['Esc', '暂停'],
+  ['Q E', '左右探头'], ['V / 侧键', '喷气'], ['F', '登机撤离'], ['F11', '全屏'], ['F3', '帧率'], ['Esc', '暂停'],
   ['左键', '开火 / 挥砍'], ['右键', '瞄准 / 重击'], ['R', '换弹'], ['B', '射击模式'],
   ['1', '主武器'], ['3', '近战'], ['滚轮', '切换武器'], ['G', '烟雾弹'], ['~', '检视'],
 ];
@@ -26,15 +26,16 @@ export const DAMAGE_ARCS = 4;
 export const COMPASS_MARKS = 2;
 
 // parts：菜单里显示哪些区块。again 是「重新开始」；alt 是切玩法的按钮：'range' 固定进练习场，'other' 切到当前玩法以外的那个；
-// board 是排行榜，rank 是把正文换成排行榜的按钮（hud_board.js），阵亡页直接带榜单所以不要按钮
+// board 是排行榜，rank 是把正文换成排行榜的按钮（hud_board.js），阵亡页直接带榜单所以不要按钮；
+// hub 是回「战区地图」（/ops/index.html）的链接，只在这处本体里放，加载页不给
 export const MENUS = {
   loading: { title: '零号码头', parts: ['keys', 'load'], button: '开始实战', disabled: true },
-  start: { title: '零号码头', parts: ['keys', 'settings', 'alt', 'rank'], button: '开始实战', event: 'start', arg: 'waves', alt: 'range', focus: true },
-  paused: { title: '暂停', parts: ['stats', 'settings', 'again', 'alt', 'rank'], button: '继续', event: 'resume', again: '重新开始', alt: 'other', focus: true },
+  start: { title: '零号码头', parts: ['keys', 'settings', 'alt', 'rank', 'hub'], button: '开始实战', event: 'start', arg: 'waves', alt: 'range', focus: true },
+  paused: { title: '暂停', parts: ['stats', 'settings', 'again', 'alt', 'rank', 'hub'], button: '继续', event: 'resume', again: '重新开始', alt: 'other', focus: true },
   // 阵亡时不聚焦按钮：玩家多半还在乱按，免得一个空格就重开
-  dead: { title: '阵亡', parts: ['stats', 'board', 'alt'], button: '重新开始', event: 'restart', alt: 'range' },
+  dead: { title: '阵亡', parts: ['stats', 'board', 'alt', 'hub'], button: '重新开始', event: 'restart', alt: 'range' },
 };
-export const MENU_PARTS = ['keys', 'stats', 'settings', 'board', 'load', 'again', 'alt', 'rank'];
+export const MENU_PARTS = ['keys', 'stats', 'settings', 'board', 'load', 'again', 'alt', 'rank', 'hub'];
 
 // 实战里第一个目标出现以后，暂停里的「重新开始」和切玩法会丢掉本局：第一次点只把按钮换成这句话
 export const CONFIRM = { again: '放弃本局，重新开始', range: '放弃本局，去练习场' };
@@ -45,7 +46,7 @@ export const STATS = {
   range: ['命中率', '击倒', '爆头率'],
 };
 // 阵亡页标题下的死因：player.takeDamage 的第三个参数
-export const KILLER = { soldier: '武装人员', drone: '无人机' };
+export const KILLER = { soldier: '武装人员', drone: '无人机', mine: '地雷', explosion: '油桶爆炸' };
 
 // 技能栏图标：24 格的线稿，颜色跟随 currentColor
 const ICONS = {
@@ -86,7 +87,14 @@ export const TEMPLATE = `
     <b data-ref="zone"></b>
     <span class="hud-objective-left">剩余 <b data-ref="left">0</b></span>
   </div>
+  <div class="hud-exfil" data-ref="exfil">
+    <i class="hud-exfil-dot"></i><b data-ref="exfilDist">0 米</b><span data-ref="exfilHint">顺着绿烟</span>
+  </div>
+  <div class="hud-alarm" data-ref="alarm">
+    <i></i><b data-ref="alarmT">30</b><span data-ref="alarmHint">援兵抵达</span>
+  </div>
 </div>
+<div class="hud-prompt" data-ref="prompt"></div>
 <div class="hud-notice" data-ref="notice" role="status" aria-live="polite"></div>
 <div class="hud-tr">
   <div class="hud-score"><span data-ref="score">0</span><small>分</small></div>
@@ -146,9 +154,12 @@ export const TEMPLATE = `
       <button class="hud-btn hud-btn-alt" data-ref="again" type="button"></button>
       <button class="hud-btn hud-btn-alt" data-ref="alt" type="button"></button>
       <button class="hud-btn hud-btn-alt" data-ref="rank" type="button">排行榜</button>
+      <!-- 回战区地图：用链接而不是 button，原生跳转到入口页，不用经过菜单的点击监听 -->
+      <a class="hud-btn hud-btn-alt" data-ref="hub" href="${import.meta.env.BASE_URL}ops/index.html">战区地图</a>
       <div class="hud-load" data-ref="load" role="progressbar" aria-label="加载进度" aria-valuemin="0" aria-valuemax="100">
         <div class="hud-load-bar"><i data-ref="loadBar"></i></div>
         <span class="hud-load-pct" data-ref="loadPct">0%</span>
+        <p class="hud-load-note" data-ref="loadNote"></p>
       </div>
     </div>
   </div>
