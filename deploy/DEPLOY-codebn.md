@@ -8,10 +8,11 @@
 |---|---|---|
 | 网页版发布包 | `release/dock-zero-20261201-zero.tar.gz` | 37.5 MB，98 个文件，部署到 `codebn.cn/zero/` |
 | 校验文件 | `release/dock-zero-20261201-zero.tar.gz.sha256` | sha256 `8e7f6d97143c29d67e07c2c9b849e3f8862fc19009d574efa876c27e703c86ba` |
-| 桌面版 base=/ 包 | `release/dock-zero-20261130-root.tar.gz` | 同一个包的 root 版，给桌面安装包用 |
+| 桌面版 base=/ 包 | `release/dock-zero-20261201-root.tar.gz` | 同一个包的 root 版，给桌面安装包用 |
 | Windows 安装包 | `release/desktop/DockZero-Setup-1.0.0.exe` | 132.82 MB |
 | Windows 绿色版 | `release/desktop/DockZero-1.0.0-portable.exe` | 124.63 MB，免安装 |
-| nginx 片段 | `deploy/nginx.codebn.zero.conf` | 合并进宝塔 codebn.cn 的 server 块 |
+| nginx 片段 | `deploy/nginx.codebn.zero.conf` | 手工合并进宝塔 codebn.cn 的 server 块 |
+| 完整 nginx 配置 | `deploy/nginx.codebn.full.conf` | 线上现有配置 + 零号码头，整份粘贴即可 |
 | 一键部署脚本 | `deploy/deploy-codebn.sh` | 校验 → 换目录 → 截图 → 安装包 → 插卡片 → 打印验收 |
 | 官网卡片 | `deploy/codebn-site/students-card.html` | 署名 AI 四小只，脚本自动插在「星图航线」之后 |
 | 卡片截图 | `deploy/codebn-site/students-assets/beautified/dock-zero/shot-0{1,2,3}.webp` | 脚本自动拷到网站根下同名目录 |
@@ -45,6 +46,27 @@
 构建产物是一堆静态文件；所有资源地址都按站点根拼（`import.meta.env.BASE_URL`），
 换到任意子路径都能跑。GitHub Pages 的项目站点（`/yolo-mini-fps/`）已经验证过这套路径规则，
 官网 `/zero/` 是同一套。
+
+### 游戏本体为什么不放 OSS
+
+课件库放 OSS 是对的：课件多、体积大、更新频繁，而且本来就有「下载」属性。
+游戏是另一种形态：**一次部署、整包版本、首屏只要 3.7 MB**。
+
+实测（Chrome，禁用缓存，`/zero/fps/` 首屏）：
+
+| 指标 | 数值 |
+|---|---|
+| 首屏传输量 | 3.7 MB |
+| 请求数 | 31 |
+| 全包体积 | 49.1 MB / 98 文件（其中 25 个角色模型 40.1 MB，只在人物库按需加载） |
+
+也就是说，真正挡住首屏的只有 3.7 MB。放服务器磁盘：一次 `mv` 原子切换、秒级回滚；
+放 OSS：要逐个对象上传、处理强制下载头、补齐 `.webmanifest`/`.glb` 的 MIME、
+还得保证 98 个文件同时是同一版本，否则就是线上半新半旧。为了 50 MB 磁盘省这点事，不划算。
+
+以后真遇到服务器带宽瓶颈，再切 OSS/CDN 也不迟：把 `location ^~ /zero/` 里的
+`try_files` 换成一条 `proxy_pass` 即可，缓存头和安全头都不用改。切的时候用
+`zero/v<日期>/` 版本前缀，上传完再改 `proxy_pass`，还是一条命令原子切换。
 
 ## 二、准备
 
@@ -103,12 +125,21 @@ python tools/photo_webp.py --check    # 只对比不写文件
 
 ## 三、服务器上放静态文件
 
-官网根目录是 `/www/wwwroot/codebn.cn`。游戏放在它下面的 `zero/` 里：
+官网根目录是 `/www/wwwroot/codebn.cn`。游戏放在它下面的 `zero/` 里。
+
+> **不要把 tar.gz 直接解压到 `/www/wwwroot/codebn.cn`。**
+> 包里第一层就是 `index.html`，直接解压会**覆盖官网首页**。
+> 把压缩包放在 `/root/dockzero/` 这类网站目录之外，用下面的脚本（它会解到
+> `.zero-stage.<pid>` 再整体换到 `zero/`），或者手工解压到一个临时目录再 `mv` 过去。
+
+手工也行，但要先解压到临时目录再换，避免传到一半线上是坏的：
 
 ```bash
 cd /www/wwwroot/codebn.cn
-mkdir -p zero
-tar -xzf /path/to/dock-zero-<日期>-zero.tar.gz -C zero
+mkdir -p .zero-stage
+tar -xzf /path/to/dock-zero-<日期>-zero.tar.gz -C .zero-stage
+mv zero zero.bak.$(date +%Y%m%d%H%M%S) 2>/dev/null || true
+mv .zero-stage zero
 ```
 
 解开后应该直接是 `zero/index.html`、`zero/fps/index.html`、`zero/assets/`、`zero/models/`。
@@ -156,14 +187,37 @@ cd server && HOST=127.0.0.1 PORT=8823 node board.js
 
 ## 五、Nginx
 
-把 `deploy/nginx.codebn.zero.conf` 里的 location 合并进宝塔里 codebn.cn 的 server 块，
-**不要整段覆盖宝塔配置**（会删掉证书校验区）。改完先 `nginx -t`，通过了再 `nginx -s reload`。
+两种做法，二选一：
 
-合并时要确认：
+| 做法 | 用哪个文件 | 适合 |
+|---|---|---|
+| 整份替换 | `deploy/nginx.codebn.full.conf` | 一次搞定：这就是 codebn.cn 当前完整配置 + 零号码头，宝塔里全选粘贴即可 |
+| 只加片段 | `deploy/nginx.codebn.zero.conf` | 以后还要自己改 nginx：只把那一段贴到 `location /` 前面 |
 
-- 原来没有同类型的静态资源正则 location 与之冲突；有就替换，别重复追加
+`nginx.codebn.full.conf` 是从线上当前配置原样复制、只在 `location /` 前插入零号码头那一段生成的，
+课件库、SSL、证书校验、error_page 都没有动。用整份替换时，先确认线上的 `server` 块和这份一致
+（配置被人改过就先看 diff），改完先 `nginx -t`，通过了再 `nginx -s reload`。
+
+不管用哪种，合并后都要确认：
+
 - `well-known` 证书校验的 include 还在
 - `error_page 497` 还在
+- 课件库那三段 `/leqixiang/` 还在
+- 零号码头这一段在 `location /` **之前**
+
+零号码头这一段自带的安全头（HSTS / X-Frame-Options / Referrer-Policy / Permissions-Policy）
+和 server 段保持一致。因为 nginx 的 `add_header` 只要在 location 里写了一条，server 段的就
+不再继承，所以这一段把五条全写了一遍；下面按目录分的缓存子 location 没有再写 `add_header`，
+安全头会照常继承。
+
+缓存策略：
+
+| 路径 | Cache-Control | 原因 |
+|---|---|---|
+| `/zero/assets/` `/zero/models/` `/zero/icons/` | `max-age=2592000` | 文件名带内容哈希或固定不变 |
+| `/zero/`、`/zero/fps/`、`/zero/ops/` 的 HTML、`sw.js` | `no-cache` | 更新要立刻生效 |
+| `/zero/board.config.json` | `no-cache` | 排行榜地址运行时可改 |
+| `/zero/manifest.webmanifest` | `no-cache` + `application/manifest+json` | 浏览器对 manifest MIME 有要求 |
 
 ### 为什么片段里到处是 `^~`
 
