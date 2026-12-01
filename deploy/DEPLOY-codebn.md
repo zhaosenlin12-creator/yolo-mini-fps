@@ -129,7 +129,7 @@ python tools/photo_webp.py --check    # 只对比不写文件
 
 > **不要把 tar.gz 直接解压到 `/www/wwwroot/codebn.cn`。**
 > 包里第一层就是 `index.html`，直接解压会**覆盖官网首页**。
-> 把压缩包放在 `/root/dockzero/` 这类网站目录之外，用下面的脚本（它会解到
+> 把压缩包放在 `/www/wwwroot/dockzero/` 这种和站点平级的目录（不是站点根），用下面的脚本（它会解到
 > `.zero-stage.<pid>` 再整体换到 `zero/`），或者手工解压到一个临时目录再 `mv` 过去。
 
 手工也行，但要先解压到临时目录再换，避免传到一半线上是坏的：
