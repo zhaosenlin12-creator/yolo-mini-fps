@@ -112,7 +112,7 @@ async function boot() {
       renderer.setRenderTarget(null);
     }
   };
-  hud.showMenu({ mode: 'loading', progress: 0, note: gpu.weak ? '准备中…（核显：首次加载约一分钟）' : '准备中…' });
+  hud.showMenu({ mode: 'loading', progress: 0, note: '准备中…' });
   await nextFrame();
   const texgen = new TexGen(renderer);
   texgen.scale = lite ? 0.5 : 1;
@@ -299,9 +299,11 @@ async function boot() {
   const clock = (sec) => `${Math.floor(Math.max(0, sec) / 60)}:${String(Math.floor(Math.max(0, sec)) % 60).padStart(2, '0')}`;
   seg('ui:meta');
   const meta = new MetaUI({
-    profile, net: lan, settings, gpu,
+    profile, net: lan, settings,
     // 地址里指定的行动（战区地图页选完行动带着 ?mission= 进来）：浮层直接选中它，不再让人选第二遍
     mission: mission.id,
+    // 本页已经加载好的关卡几何；局内只允许启动同一张图
+    layout: mission.layout,
     onStart: (id) => {
       if (lan.state.room && !lan.state.host) return meta.toast('等房主开始');
       meta.clearResult();
@@ -359,15 +361,6 @@ async function boot() {
   dbg.gpu = gpu;
   dbg.renderer = renderer;
   dbg.gpuApi = gpu.api;
-  // 核显上这局全靠 CPU 扛：程序化贴图和着色器编译都慢一大截。
-  // 提示里给出能立刻照做的办法（仓库里的 start-game.cmd），别只说一句「慢」。
-  if (gpu.weak) {
-    meta.toast(`这局跑在核显上（${gpu.name}），加载和帧率都会慢不少 —— 用仓库里的 start-game.cmd 启动可走独显`, 12000);
-  } else if (gpu.serialCompile) {
-    // D3D11 这条路驱动内部串行编着色器：同一张卡、同样的画质，Vulkan 快五倍。
-    // 给出能照做的开关，别只说一句「慢」
-    meta.toast(`这局走 Direct3D11（${gpu.name}），驱动会一个一个串行编译着色器，加载要多等二十多秒 —— 用仓库里的 start-game.cmd 启动会切到 Vulkan，画面一样、启动快五倍`, 14000);
-  }
   dbg.ready = true;
   bootStats.total = performance.now() - t0;
   console.info(`[boot] 就绪，用时 ${((performance.now() - t0) / 1000).toFixed(1)} 秒，着色器程序 ${renderer.info.programs.length} 个`);

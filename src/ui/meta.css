@@ -132,42 +132,6 @@
 .meta-body::-webkit-scrollbar { width: 10px; }
 .meta-body::-webkit-scrollbar-thumb { background: var(--px-line, rgb(238 241 236 / 0.2)); }
 
-/* 顶栏显卡徽标：核显标黄，一眼看出这局没走独显 */
-.meta-gpu {
-  font-family: var(--px-mono, Consolas, monospace);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: var(--px-dim, #8b98a5);
-  border: 1px solid var(--px-line-soft, rgb(238 241 236 / 0.12));
-  padding: 6px 10px;
-  white-space: nowrap;
-}
-.meta-gpu[data-weak] {
-  color: var(--px-warn, #ffb637);
-  border-color: rgb(255 182 55 / 0.55);
-  background: rgb(255 182 55 / 0.08);
-}
-
-/* 核显警示条：不是小字提示，放在行动卡上面 */
-.meta-warn {
-  margin: 0 0 14px;
-  padding: 11px 14px;
-  border: 1px solid rgb(255 182 55 / 0.45);
-  border-left: 3px solid var(--px-warn, #ffb637);
-  background: rgb(255 182 55 / 0.08);
-  font-size: 12.5px;
-  line-height: 1.7;
-  color: var(--px-muted, #c5cbc6);
-}
-.meta-warn b { color: var(--px-warn, #ffb637); font-weight: 600; }
-.meta-warn code {
-  font-family: var(--px-mono, Consolas, monospace);
-  font-size: 12px;
-  padding: 1px 5px;
-  border: 1px solid var(--px-line, rgb(238 241 236 / 0.2));
-  color: var(--px-fg, #eef1ec);
-}
-
 /* 画质快捷切换：和设置页里那一项是同一个值 */
 .meta-quality { display: inline-flex; align-items: center; gap: 4px; }
 .meta-quality > span:first-child {

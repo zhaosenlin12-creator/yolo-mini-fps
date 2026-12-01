@@ -9,24 +9,11 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const list = (arr) => arr.map((x) => `<div class="net-row">${x}</div>`).join('');
 const fmt = (n) => new Intl.NumberFormat('zh-CN').format(Math.round(n));
 const pct = (x) => `${Math.round(x * 100)}%`;
-// 从 ANGLE 的 renderer 字符串里挑出显卡型号。
-// D3D11："ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E9B) Direct3D11 ...)" → 取逗号后到接口名之前
-// Vulkan："Vulkan 1.4.312 (NVIDIA NVIDIA GeForce GTX 1060 (0x00001C20)), NVIDIA" → 按型号关键词找
-function gpuLabel(raw = '') {
-  const s = String(raw || '');
-  const m = /ANGLE \([^,]+,\s*(.+?)\s+(?:Direct3D11|Direct3D9|OpenGL|Metal)\b/i.exec(s);
-  if (m) return m[1].replace(/\s*\(0x[0-9A-F]+\)/i, '').trim();
-  const v = /(?:(?:NVIDIA\s+)+GeForce|AMD\s+Radeon|Intel\(R\)|Apple\s+M\d)[^,()]*/i.exec(s);
-  if (v) return v[0].replace(/^(?:NVIDIA\s+)+/, 'NVIDIA ').replace(/\s+/g, ' ').trim();
-  return s.slice(0, 40).trim() || '未知显卡';
-}
 
 export class MetaUI {
-  constructor({ profile, settings = null, gpu = null, net = null, onStart, onSettings, mission = null }) {
+  constructor({ profile, settings = null, net = null, onStart, onSettings, mission = null, layout = null }) {
     this.profile = profile;
     this.settings = settings;
-    // 这局跑在哪张卡上：核显要把话说明白（1080p 实测 5 帧，换独显约 45 帧）
-    this.gpu = gpu;
     this.net = net;
     this.onStart = onStart;
     this.onSettings = onSettings;
@@ -37,6 +24,8 @@ export class MetaUI {
       || MISSION_ORDER.find((id) => profile.isUnlocked(id) && !profile.best[id])
       || [...MISSION_ORDER].reverse().find((id) => profile.isUnlocked(id))
       || MISSION_ORDER[0];
+    // 本页已经加载好的关卡几何。换图只能回战区地图重新部署，不能在局内整页重载。
+    this.layout = layout || missionById(this.selected).layout;
     this.netMode = 'coop';
     this.roomCode = '';
     this.name = '指挥官';
@@ -57,7 +46,6 @@ export class MetaUI {
           <button class="meta-tab" data-tab="net" type="button">联机</button>
           <button class="meta-tab" data-tab="settings" type="button">设置</button>
         </div>
-        <div class="meta-gpu" data-ref="gpu" title="这一局实际用的显卡和图形接口"></div>
         <div class="meta-coins"><i></i><span data-ref="coins">0</span></div>
         <button class="meta-close" data-ref="close" type="button">进入行动</button>
       </div>
@@ -125,7 +113,6 @@ export class MetaUI {
   render() {
     const p = this.profile;
     $('[data-ref=coins]', this.el).textContent = fmt(p.coins);
-    this.renderGpu();
     for (const t of this.el.querySelectorAll('.meta-tab')) t.toggleAttribute('data-cur', t.dataset.tab === this.screen);
     if (this.screen === 'arsenal') this.body.innerHTML = this.arsenal();
     else if (this.screen === 'chars') this.body.innerHTML = this.chars();
@@ -135,34 +122,21 @@ export class MetaUI {
     this.syncChar3D();
   }
 
-  // 顶栏的显卡徽标：核显标黄，鼠标停上去给完整型号和图形接口
-  renderGpu() {
-    const el = $('[data-ref=gpu]', this.el);
-    const g = this.gpu;
-    if (!g) { el.hidden = true; return; }
-    el.hidden = false;
-    const kind = g.weak ? '核显' : '独显';
-    el.textContent = `${kind} · ${String(g.api || 'gl').toUpperCase()}`;
-    el.toggleAttribute('data-weak', !!g.weak);
-    el.title = `${g.name || '未知显卡'}${g.weak
-      ? '\n这局跑在核显上。关掉本页，双击仓库根的 start-game.cmd 用独显打开。'
-      : ''}`;
-  }
-
   missions() {
     const p = this.profile;
     const cards = MISSIONS.map((m) => {
       const locked = !p.isUnlocked(m.id);
+      const offmap = m.layout !== this.layout;
       const best = p.best[m.id];
       const sel = m.id === this.selected;
       const prev = unlockOf(m.id);
       const num = (m.code.match(/\d+/) || [''])[0];
       return `
-        <button class="px-card" type="button" data-act="select" data-id="${m.id}"${locked ? ' data-locked' : ''}${sel ? ' data-sel' : ''}>
+        <button class="px-card" type="button" data-act="select" data-id="${m.id}"${locked ? ' data-locked' : ''}${sel ? ' data-sel' : ''}${offmap ? ' data-offmap' : ''}>
           <span class="thumb">${num}</span>
           <span class="code">${m.code} · ${m.map}</span>
           <span class="name">${m.name}</span>
-          <span class="where">${m.sub || (m.layout === 'maze' ? '集装箱迷阵' : '零号码头')}</span>
+          <span class="where">${m.sub || (m.layout === 'maze' ? '集装箱迷阵' : '零号码头')}${offmap ? ' · 换图回战区地图' : ''}</span>
           <span class="brief">${m.brief}</span>
           <span class="foot">
             <span class="px-tag"${m.tag === '高风险' ? ' data-hi' : ''}>${m.tag || '常规'}</span>
@@ -181,10 +155,6 @@ export class MetaUI {
       <div class="meta-h">
         <b>行动地图</b><span>选择行动 · 通关解锁下一个 · 撤离后结算金币</span>
       </div>
-      ${this.gpu?.weak ? `<div class="meta-warn">
-        <b>这局跑在核显上</b>（${gpuLabel(this.gpu.name)}）· 1920×1080 实测约 5 帧。
-        关掉本页，双击仓库根的 <code>start-game.cmd</code> 用独显打开：同一场景约 45 帧，画质不变。
-      </div>` : ''}
       <div class="meta-grid">${cards}</div>
       <div class="meta-actions">
         <button class="meta-btn px-btn" data-primary type="button" data-act="start"${locked ? ' disabled' : ''}>开始行动</button>
@@ -385,10 +355,12 @@ export class MetaUI {
     switch (what) {
       case 'select':
         if (!p.isUnlocked(data.id)) return this.toast('还没解锁：先通关前一个行动');
+        if (missionById(data.id).layout !== this.layout) return this.toast('换地图要回战区地图重新部署');
         this.selected = data.id;
         return this.render();
       case 'start': {
         if (this.net?.state?.room && this.screen === 'net' && !this.net.state.host) return this.toast('等房主开始');
+        if (missionById(this.selected).layout !== this.layout) return this.toast('换地图要回战区地图重新部署');
         return this.onStart?.(this.selected);
       }
       case 'arsenal':
