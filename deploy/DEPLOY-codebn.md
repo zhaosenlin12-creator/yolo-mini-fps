@@ -2,13 +2,12 @@
 
 这一份写的是「怎么把游戏挂到官网上去」。先说清楚发布形态，再给步骤。
 
-## 本次发布清单（2026-12-01）
+## 本次发布清单（2026-12-02）
 
 | 交付物 | 位置 | 说明 |
 |---|---|---|
-| 网页版发布包 | `release/dock-zero-20261201-zero.tar.gz` | 37.5 MB，98 个文件，部署到 `codebn.cn/zero/` |
-| 校验文件 | `release/dock-zero-20261201-zero.tar.gz.sha256` | sha256 `8e7f6d97143c29d67e07c2c9b849e3f8862fc19009d574efa876c27e703c86ba` |
-| 桌面版 base=/ 包 | `release/dock-zero-20261201-root.tar.gz` | 同一个包的 root 版，给桌面安装包用 |
+| 网页版发布包 | `release/dock-zero-20261202-zero.tar.gz` | 37.5 MB，98 个文件，部署到 `codebn.cn/zero/` |
+| 校验文件 | `release/dock-zero-20261202-zero.tar.gz.sha256` | sha256 `04e2fd853284b7a60b1b2eb5dc26fb3e108e9df86c14f5d474d20a10b6aa9ce7` |
 | Windows 安装包 | `release/desktop/DockZero-Setup-1.0.0.exe` | 132.82 MB |
 | Windows 绿色版 | `release/desktop/DockZero-1.0.0-portable.exe` | 124.63 MB，免安装 |
 | nginx 片段 | `deploy/nginx.codebn.zero.conf` | 手工合并进宝塔 codebn.cn 的 server 块 |
@@ -22,7 +21,7 @@
 - 启动到可玩 5.0–6.0 秒，首帧 138 ms，88 个着色器程序
 - 桌面版冷启动 6.0 秒，GPU `ANGLE (NVIDIA, Vulkan 1.4.312 … GTX 1060)`，0 报错
 - 排行榜接口冒烟 157/157
-- nginx 复刻 13 条路由状态码全对，浏览器控制台 `errors: []`
+- 线上配置复刻 9 条路由状态码和缓存头全对，浏览器控制台 `errors: []`
 
 ## 一、发布形态：在线为主，安装包为辅
 

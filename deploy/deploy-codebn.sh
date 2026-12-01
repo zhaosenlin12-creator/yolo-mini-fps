@@ -131,8 +131,15 @@ else
   # 由 root 部署时顺手把归属给 www，宝塔文件管理器和 nginx 都不用再折腾。
   find "$STAGE" -type d -exec chmod 755 {} +
   find "$STAGE" -type f -exec chmod 644 {} +
-  if [ "$(id -u)" -eq 0 ] && id www >/dev/null 2>&1; then
-    chown -R www:www "$STAGE"
+  # 归属跟着站点根目录走：codebn.cn 用 game 部署就还给 game，
+  # 不要写死 www，否则宝塔里会用 game 身份改不动文件。
+  if [ "$(id -u)" -eq 0 ]; then
+    SITE_OWNER="$(stat -c '%U:%G' "$SITE_ROOT" 2>/dev/null || true)"
+    if [ -n "$SITE_OWNER" ] && [ "$SITE_OWNER" != "root:root" ]; then
+      chown -R "$SITE_OWNER" "$STAGE"
+    elif id www >/dev/null 2>&1; then
+      chown -R www:www "$STAGE"
+    fi
   fi
 fi
 
