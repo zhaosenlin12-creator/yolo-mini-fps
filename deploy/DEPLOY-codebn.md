@@ -2,19 +2,19 @@
 
 这一份写的是「怎么把游戏挂到官网上去」。先说清楚发布形态，再给步骤。
 
-## 本次发布清单（2026-11-30）
+## 本次发布清单（2026-12-01）
 
 | 交付物 | 位置 | 说明 |
 |---|---|---|
-| 网页版发布包 | `release/dock-zero-20261130-zero.tar.gz` | 37.48 MB，98 个文件，部署到 `codebn.cn/zero/` |
-| 校验文件 | `release/dock-zero-20261130-zero.tar.gz.sha256` | sha256 `ef41d6e5d49e38681f18e15957826961513bfd1805e3099f25bc0346afd9d354` |
+| 网页版发布包 | `release/dock-zero-20261201-zero.tar.gz` | 37.5 MB，98 个文件，部署到 `codebn.cn/zero/` |
+| 校验文件 | `release/dock-zero-20261201-zero.tar.gz.sha256` | sha256 `8e7f6d97143c29d67e07c2c9b849e3f8862fc19009d574efa876c27e703c86ba` |
 | 桌面版 base=/ 包 | `release/dock-zero-20261130-root.tar.gz` | 同一个包的 root 版，给桌面安装包用 |
 | Windows 安装包 | `release/desktop/DockZero-Setup-1.0.0.exe` | 132.82 MB |
 | Windows 绿色版 | `release/desktop/DockZero-1.0.0-portable.exe` | 124.63 MB，免安装 |
 | nginx 片段 | `deploy/nginx.codebn.zero.conf` | 合并进宝塔 codebn.cn 的 server 块 |
-| 一键部署脚本 | `deploy/deploy-codebn.sh` | 校验 → 解包 → 原子换目录 → 打印验收 |
-| 官网卡片 | `deploy/codebn-site/students.patched.html` | 署名 AI 四小只，插在「星图航线」之后 |
-| 卡片截图 | `deploy/codebn-site/students-assets/beautified/dock-zero/shot-0{1,2,3}.webp` | 传到网站根下同名目录 |
+| 一键部署脚本 | `deploy/deploy-codebn.sh` | 校验 → 换目录 → 截图 → 安装包 → 插卡片 → 打印验收 |
+| 官网卡片 | `deploy/codebn-site/students-card.html` | 署名 AI 四小只，脚本自动插在「星图航线」之后 |
+| 卡片截图 | `deploy/codebn-site/students-assets/beautified/dock-zero/shot-0{1,2,3}.webp` | 脚本自动拷到网站根下同名目录 |
 
 本轮实测（GTX 1060 + ANGLE Vulkan，nginx 复刻环境）：
 
@@ -113,13 +113,25 @@ tar -xzf /path/to/dock-zero-<日期>-zero.tar.gz -C zero
 
 解开后应该直接是 `zero/index.html`、`zero/fps/index.html`、`zero/assets/`、`zero/models/`。
 
-或者用仓库里的一键脚本（校验 sha256 → 解到临时目录 → 整体换过去 → 打印验收结果）：
+推荐用一键脚本。它会把游戏、官网卡片、三张截图、安装包一次做完：
 
 ```bash
 bash deploy/deploy-codebn.sh /path/to/dock-zero-<日期>-zero.tar.gz
 ```
 
-它不会碰官网其它目录，旧的 `zero/` 会先改名留一份（`zero.bak.<时间戳>`），回滚时换回去就行。
+脚本做的事：
+
+1. 校验 `.sha256`
+2. 解到临时目录，确认 `index.html` 和 `fps/index.html` 都在
+3. 整体换掉 `zero/`，旧的改名成 `zero.bak.<时间戳>`
+4. 把三张截图放到 `students-assets/beautified/dock-zero/`
+5. 把同目录（或 `release/desktop/`）里的 `DockZero-*.exe` 放到 `downloads/`
+6. 给 `students.html` 插卡片，先备份成 `students.html.bak.<时间戳>`，重复执行不会插两张
+
+只换游戏、不动官网页面：加 `--skip-cards`。先看计划不落盘：加 `--dry-run`。
+安装包不在默认位置时用 `--installer=/path/to/DockZero-Setup-1.0.0.exe`。
+
+它不会碰官网其它目录。回滚就把 `zero.bak.<时间戳>` 改回 `zero/`。
 
 ## 四、排行榜服务
 
@@ -243,13 +255,8 @@ node tools/perf_boot.mjs http://127.0.0.1:8399/zero/fps/   # 启动耗时和前 
 - 「下载安装包」指向 `/downloads/DockZero-Setup-1.0.0.exe`
 - **归属写 AI 四小只**：徽章 `AI 四小只`，署名 `作者：AI四小只`
 
-要改的只有三处，都在官网服务器上（`/www/wwwroot/codebn.cn`）：
-
-| 要做的 | 文件 |
-|---|---|
-| 传截图 | `students-assets/beautified/dock-zero/shot-01.webp` `shot-02.webp` `shot-03.webp` → 网站根下同名目录 |
-| 传安装包 | `DockZero-Setup-1.0.0.exe` → `/downloads/` |
-| 加卡片 | `students.html` 换成 `students.patched.html`（已打好卡片） |
+这三处已经并进 `deploy-codebn.sh` 的第 4、5、6 步，正常部署不用单独做了。
+只有想手工改页面时，才需要下面这套离线流程：
 
 `students.patched.html` 是脚本从线上最新的 `students.html` 插好卡片生成的，
 卡片插在作者「张旭」的「星图航线」之后。重新生成：

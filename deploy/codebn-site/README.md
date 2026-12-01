@@ -2,7 +2,8 @@
 
 归属：**AI 四小只**（badge 写「AI 四小只」，署名写「作者：AI四小只」）。
 
-要改的东西只有三处，都在官网服务器上（`/www/wwwroot/codebn.cn`）：
+这三处在官网服务器上（`/www/wwwroot/codebn.cn`），正常部署时
+`deploy/deploy-codebn.sh` 会一次做完；下面写的是手工做法，方便单独改卡片时参考。
 
 | 要做的 | 文件 |
 |---|---|
