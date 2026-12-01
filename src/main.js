@@ -298,6 +298,16 @@ async function boot() {
   hud.showMenu({ mode: 'loading', progress: 0.97, note: '准备行动地图…' });
   const clock = (sec) => `${Math.floor(Math.max(0, sec) / 60)}:${String(Math.floor(Math.max(0, sec)) % 60).padStart(2, '0')}`;
   seg('ui:meta');
+  // 局内「开始行动」只负责把选中的行动准备好，然后进「设置 / 准备」页。
+  // 鼠标锁定必须由那页的「开始实战」按钮触发：从行动地图直接请求锁定，
+  // 部分浏览器会拒绝，界面收起后就停在黑屏，看起来像卡死。
+  let pendingRoomStart = false;
+  const prepareMission = (id) => {
+    const m = missionById(id);
+    game.setMission(m);
+    settings.force?.('timeOfDay', m.tod);
+    pendingRoomStart = !!(lan.state.room && lan.state.host);
+  };
   const meta = new MetaUI({
     profile, net: lan, settings,
     // 地址里指定的行动（战区地图页选完行动带着 ?mission= 进来）：浮层直接选中它，不再让人选第二遍
@@ -308,10 +318,16 @@ async function boot() {
       if (lan.state.room && !lan.state.host) return meta.toast('等房主开始');
       meta.clearResult();
       meta.hide();
-      if (lan.state.room && lan.state.host) lan.start(id); // 房主开局：房间里的其他人跟着进
-      game.startMission(id);
+      prepareMission(id);
+      hud.showMenu({ mode: 'start' });
     },
-    onSettings: () => { meta.hide(); hud.showMenu({ mode: 'start' }); },
+    onSettings: () => { prepareMission(meta.selected); meta.hide(); hud.showMenu({ mode: 'start' }); },
+  });
+  // 房主在准备页点「开始实战」时，才通知房间里的人一起开局
+  hud.on('start', () => {
+    if (!pendingRoomStart) return;
+    pendingRoomStart = false;
+    lan.start(game.mission.id);
   });
   seg('ui:meta');
   // 房间里的消息：房主开局 → 所有人进同一场行动；换了地图（码头 ↔ 迷阵）就跟住房主的图重载
