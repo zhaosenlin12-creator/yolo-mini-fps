@@ -127,6 +127,13 @@ else
   fi
   echo "  文件数：$(find "$STAGE" -type f | wc -l)"
   echo "  体积：$(du -sh "$STAGE" | cut -f1)"
+  # 发布包是在 Windows 上打的，解出来常带 666；收成 644/755，
+  # 由 root 部署时顺手把归属给 www，宝塔文件管理器和 nginx 都不用再折腾。
+  find "$STAGE" -type d -exec chmod 755 {} +
+  find "$STAGE" -type f -exec chmod 644 {} +
+  if [ "$(id -u)" -eq 0 ] && id www >/dev/null 2>&1; then
+    chown -R www:www "$STAGE"
+  fi
 fi
 
 echo "== 3/6 换到线上目录 =="
